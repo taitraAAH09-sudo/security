@@ -38,6 +38,15 @@ h1{margin:0;font-size:23px;font-weight:700;letter-spacing:.5px}
 .card.b{--edge:var(--accent)}
 .card.c{--edge:#c084fc}
 .card.e{--edge:#2dd4bf}
+.card.wide{--edge:#f87171;margin-top:16px;display:grid;grid-template-columns:minmax(240px,1.1fr) 1.5fr 1.3fr;gap:10px 28px;align-items:center;padding:22px 26px}
+.card.wide .ctop h2{font-size:20px}
+.card.wide .tag{font-size:13px;margin-bottom:12px}
+.card.wide .go{margin-top:0}
+.card.wide ul.wm{margin:0}
+.card.wide ul.wm li{font-size:13.5px}
+.card.wide .note.wn{margin:0}
+.card.wide .miss{grid-column:1/-1}
+@media(max-width:1000px){.card.wide{grid-template-columns:1fr}}
 .card:before{content:'';position:absolute;left:0;top:16px;bottom:16px;width:3px;
   border-radius:0 3px 3px 0;background:var(--edge);opacity:.85}
 
@@ -93,7 +102,7 @@ footer b{color:var(--dim)}
 <div class="wrap">
 
 <header>
-  <h1>選股工具</h1><span class="sub">V3</span>
+  <h1>選股工具</h1><span class="sub">V4</span>
   <span class="sub">每支工具各回答不同的問題，資料互不相通</span>
   <span class="clock" id="clock"></span>
 </header>
@@ -158,13 +167,20 @@ footer b{color:var(--dim)}
 
 </div>
 
-<a class="bar" id="cardC" href="https://taitraaah09-sudo.github.io/security/trumpcalls.html">
-  <h2>川普點名台</h2>
-  <span class="badge">政策面</span>
-  <span class="tag">他點名的公司、原物料與產業，判多空並帶出台股概念股</span>
-  <span class="go">開啟 <span class="arw">→</span></span>
-  <span class="path" id="pathC">security/trumpcalls.html</span>
-  <span class="miss" id="missC"></span>
+<a class="card wide" id="cardC" href="https://taitraaah09-sudo.github.io/security/trumpcalls.html">
+  <div class="wl">
+    <div class="ctop"><h2>川普點名台</h2><span class="badge">政策面</span></div>
+    <div class="tag">他點名的公司、原物料與產業，判多空並帶出台股概念股</div>
+    <div class="go">開啟 <span class="arw">→</span></div>
+    <div class="path" id="pathC">security/trumpcalls.html</div>
+  </div>
+  <ul class="wm">
+    <li><b>Truth Social 發言</b>逐則抓，判斷偏多／偏空</li>
+    <li><b>點名主題</b>：關稅、晶片、機器人、能源、原物料…</li>
+    <li><b>台股概念股</b>：每個主題帶出相關個股</li>
+  </ul>
+  <div class="note wn">馬斯克、黃仁勳、聯準會的點名也一起收；攤位圖選股台的「消息面」就是從這裡帶過去的。</div>
+  <div class="miss" id="missC"></div>
 </a>
 
 <footer>
