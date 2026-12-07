@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V285</title>
+<title>盤後篩選台 V286</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -837,7 +837,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V285</span>
+    <h1>盤後篩選台</h1><span class="ver">V286</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1376,12 +1376,18 @@ function volTopAdd(d,rows){
    抓每日行情時已經順手收進 DB.secHist[日期][類股名]={c,chg}；
    成分股名單則在建類股對照表時存進 DB.secMembers[類股名]=[代號…]。
    兩個湊起來就能回答「這檔那天在不在最強的族群裡」。 */
-let SEC_OF=null;        // 代號 → 類股名（反查表，建一次就好）
+let SEC_OF=null, SEC_OF_SIG='';   // 代號 → 類股名（反查表；成分股名單一變就重建）
 function secOfCode(code){
-  if(!SEC_OF){
-    SEC_OF={};
+  // V286 修正：成分股是 [{code,name}]，之前直接拿物件當 key，整張表變成 "[object Object]"，
+  // 所以「今日前N族群」這個標籤從來沒亮過。順便加簽章，掃完成分股會自動重建。
+  const sig=Object.keys(DB.secMembers||{}).length+'/'+Object.keys(DB.secCode||{}).length;
+  if(!SEC_OF || SEC_OF_SIG!==sig){
+    SEC_OF={}; SEC_OF_SIG=sig;
     for(const nm in (DB.secMembers||{}))
-      for(const c of (DB.secMembers[nm]||[])) if(!SEC_OF[c])SEC_OF[c]=nm;
+      for(const x of (DB.secMembers[nm]||[])){
+        const c=(typeof x==='string')?x:(x&&x.code);
+        if(c&&!SEC_OF[c])SEC_OF[c]=nm;
+      }
   }
   return SEC_OF[code]||null;
 }
@@ -1423,10 +1429,13 @@ function rankBackfill(){
 }
 // 取某一天的三榜。沒有那天就回報 null，標籤就不顯示——寧可不標，也不要拿別天的榜混充。
 function rankSets(date){
-  const t=date&&DB.rankTop?DB.rankTop[date]:null;
-  if(!t)return null;
-  const sm={}; for(const x of (t.s||[]))sm[x.nm]=x;
-  return { d:date, f:new Set(t.f||[]), i:new Set(t.i||[]), v:new Set(t.v||[]), s:sm };
+  if(!date)return null;
+  const t=(DB.rankTop&&DB.rankTop[date])||null;
+  // 類股指數本來就整段留著，族群現算最準，不必看快照臉色（快照只當後備）
+  const hs=hotSectors(date,3); const sl=hs.length?hs:((t&&t.s)||[]);
+  if(!t && !sl.length)return null;
+  const sm={}; for(const x of sl)sm[x.nm]=x;
+  return { d:date, f:new Set((t&&t.f)||[]), i:new Set((t&&t.i)||[]), v:new Set((t&&t.v)||[]), s:sm };
 }
 // 標籤：這三個都是「那天有沒有擠進前 50 名」，不是漲跌方向，所以不用紅綠（紅綠只留給數字）
 function rankTags(code,R){
