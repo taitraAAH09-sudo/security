@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V286</title>
+<title>盤後篩選台 V289</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -385,7 +385,7 @@ a{color:var(--amber)}
 /* 標籤群組：追蹤成績那張表排成 2×2 的等寬格子，四個對得整整齊齊；
    推薦卡片的標題列空間不同，維持一行排開就好。 */
 .rtags{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:4px;vertical-align:middle}
-.testrow .tnm .rtags{flex:0 0 100%;width:100%;display:grid;grid-template-columns:repeat(2,88px);
+.testrow .tnm .rtags{flex:0 0 100%;width:100%;display:grid;grid-template-columns:repeat(2,104px);
   justify-content:start;gap:3px;margin:3px 0 0}
 .rtag{display:inline-block;font-size:9.5px;font-weight:800;line-height:1.6;padding:1px 5px;border-radius:3px;
   vertical-align:middle;white-space:nowrap;letter-spacing:.2px;cursor:help;text-align:center}
@@ -837,7 +837,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V286</span>
+    <h1>盤後篩選台</h1><span class="ver">V289</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1006,7 +1006,7 @@ tbody tr{cursor:pointer}
     <button data-m="normal" class="on">一般正常篩選</button>
     <button data-m="gap">多缺口篩選</button>
     <button data-m="cont">法人連買篩選</button>
-    <button data-m="short" class="short" title="四條均線全跌破＋外資投信同步賣超＋量破千張">🔻 反手做空<small>希望你沒有</small></button>
+    <button data-m="short" class="short" title="四條均線全跌破＋外資投信同步賣超＋量破千張">🔻 反手做空<small>希望你沒有做多</small></button>
   </div>
   <div class="tbar">
     <div class="seg tabs" id="segTab">
@@ -1383,8 +1383,12 @@ function secOfCode(code){
   const sig=Object.keys(DB.secMembers||{}).length+'/'+Object.keys(DB.secCode||{}).length;
   if(!SEC_OF || SEC_OF_SIG!==sig){
     SEC_OF={}; SEC_OF_SIG=sig;
-    for(const nm in (DB.secMembers||{}))
-      for(const x of (DB.secMembers[nm]||[])){
+    const M=DB.secMembers||{};
+    // V288：「電子工業」(458 檔) 這種大類把半導體、資訊服務全吃進去，照原順序跑的話
+    // 零壹會被歸到電子工業而不是資訊服務。改成成分股少的先填 → 最細的那一類勝出。
+    const order=Object.keys(M).sort((a,b)=>(M[a]||[]).length-(M[b]||[]).length);
+    for(const nm of order)
+      for(const x of (M[nm]||[])){
         const c=(typeof x==='string')?x:(x&&x.code);
         if(c&&!SEC_OF[c])SEC_OF[c]=nm;
       }
@@ -1447,7 +1451,7 @@ function rankTags(code,R){
   // 那天它所屬的類股有沒有擠進最強前 3
   try{
     const sec=secOfCode(code), hit=sec&&R.s?R.s[sec]:null;
-    if(hit)h+=`<span class="rtag rh" title="${d} 最強族群第 ${hit.rank} 名：${sec} ${hit.chg>0?'+':''}${hit.chg}%">今日前${hit.rank}族群</span>`;
+    if(hit)h+=`<span class="rtag rh" title="${d} 最強族群第 ${hit.rank} 名：${sec} ${hit.chg>0?'+':''}${hit.chg}%">今日最強族群 TOP${hit.rank}</span>`;
   }catch(e){}
   return h?`<span class="rtags">${h}</span>`:'';
 }
