@@ -22,7 +22,10 @@ COS = [  # 代號, 中文名, SEC CIK
 IDX = [('SPX', 'S&P 500', '^GSPC', '^spx'), ('NDX', '那斯達克綜合', '^IXIC', '^ndq'), ('SOX', '費城半導體', '^SOX', '^sox')]
 
 UA_WEB = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'}
-UA_SEC = {'User-Agent': 'TAITRA ETF Desk etf-bot@users.noreply.github.com', 'Accept-Encoding': 'identity'}
+# SEC 規定 User-Agent 要寫「名稱 聯絡信箱」；可在 repo 的 Settings → Secrets → Actions 設 SEC_UA 換成自己的
+UA_SEC = {'User-Agent': os.environ.get('SEC_UA') or 'TAITRA ETF Desk taitraaah09-sudo@users.noreply.github.com',
+          'Accept-Encoding': 'identity', 'Accept': 'application/json'}
+UA_SEC2 = {**UA_WEB, 'Accept-Encoding': 'identity', 'Accept': 'application/json'}   # 第一種被擋時改用
 
 
 def get(url, headers, tries=2):
@@ -35,6 +38,73 @@ def get(url, headers, tries=2):
             last = e
             time.sleep(3)
     raise last
+
+
+def get_sec(url):
+    '''SEC：先用正式的 User-Agent，被擋（403）再換瀏覽器的試一次'''
+    try:
+        return get(url, UA_SEC)
+    except Exception as e:  # noqa
+        print(f'  SEC 第一次失敗（{e}），換一種方式再試', flush=True)
+        time.sleep(5)
+        return get(url, UA_SEC2)
+
+
+NQ_HDR = {**UA_WEB, 'Accept': 'application/json, text/plain, */*', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/'}
+
+
+def nasdaq_past(sym):
+    '''備援：Nasdaq 的「最近 4 季財報公布日」'''
+    try:
+        j = json.loads(get(f'https://api.nasdaq.com/api/company/{sym}/earnings-surprise', NQ_HDR))
+        rows = (((j.get('data') or {}).get('earningsSurpriseTable') or {}).get('rows')) or []
+        out = []
+        for r in rows:
+            m, dd, y = (r.get('dateReported') or '').split('/') if (r.get('dateReported') or '').count('/') == 2 else (None, None, None)
+            if y:
+                out.append(date(int(y), int(m), int(dd)).isoformat())
+        return sorted(set(out))
+    except Exception as e:  # noqa
+        print(f'  Nasdaq {sym} 歷次公布日抓不到：{e}', flush=True)
+        return []
+
+
+def yahoo_fin(sym):
+    '''備援：Yahoo 的季營收／淨利／EPS（大約最近 5～6 季）'''
+    types = 'quarterlyTotalRevenue,quarterlyNetIncome,quarterlyDilutedEPS'
+    p2 = int(time.time())
+    for host in ('query2', 'query1'):
+        try:
+            j = json.loads(get(f'https://{host}.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{sym}'
+                               f'?symbol={sym}&type={types}&period1=1500000000&period2={p2}', UA_WEB))
+            by = {}
+            for r in (j.get('timeseries') or {}).get('result') or []:
+                t = ((r.get('meta') or {}).get('type') or [''])[0]
+                for x in r.get(t) or []:
+                    if not x or not x.get('asOfDate'):
+                        continue
+                    v = (x.get('reportedValue') or {}).get('raw')
+                    k = {'quarterlyTotalRevenue': 'rev', 'quarterlyNetIncome': 'ni', 'quarterlyDilutedEPS': 'eps'}.get(t)
+                    if k and v is not None:
+                        by.setdefault(x['asOfDate'], {})[k] = round(v, 2) if k == 'eps' else v
+            out = [{'end': e, 'rev': v.get('rev'), 'ni': v.get('ni'), 'eps': v.get('eps')} for e, v in sorted(by.items()) if v.get('rev')]
+            if out:
+                return out
+        except Exception as e:  # noqa
+            print(f'  Yahoo {sym} 季報失敗：{e}', flush=True)
+    return []
+
+
+def merge_fin(old, new):
+    '''把新抓到的季別併進舊的，季末日差 10 天內視為同一季；保留最近 12 季'''
+    allq = list(old or [])
+    for q in new or []:
+        same = [o for o in allq if abs((d(o['end']) - d(q['end'])).days) <= 10]
+        if same:
+            same[0].update({k: v for k, v in q.items() if v is not None and k != 'end'})
+        else:
+            allq.append(dict(q))
+    return sorted(allq, key=lambda x: x['end'])[-12:]
 
 
 # ---------- 股價 ----------
@@ -103,7 +173,7 @@ def quarterly(facts):
 
 
 def sec_fin(cik):
-    j = json.loads(get(f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json', UA_SEC))
+    j = json.loads(get_sec(f'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json'))
     g = j.get('facts', {}).get('us-gaap', {})
     rev = {}
     for tag in REV_TAGS:   # 公司換過會計科目名稱，依序補齊
@@ -119,7 +189,7 @@ def sec_fin(cik):
 # ---------- 財報公布日 ----------
 def sec_releases(cik):
     '''公司每次公布財報都要向 SEC 申報 8-K（Item 2.02），從這裡拿歷次公布日'''
-    j = json.loads(get(f'https://data.sec.gov/submissions/CIK{cik:010d}.json', UA_SEC))
+    j = json.loads(get_sec(f'https://data.sec.gov/submissions/CIK{cik:010d}.json'))
     r = j.get('filings', {}).get('recent', {})
     out = []
     for form, fd, items in zip(r.get('form', []), r.get('filingDate', []), r.get('items', [])):
@@ -134,8 +204,7 @@ MON = {m: i + 1 for i, m in enumerate(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
 def nasdaq_date(sym):
     '''Nasdaq 的「下次財報日」（可能是公司已公告，也可能是 Nasdaq 預估）'''
     try:
-        j = json.loads(get(f'https://api.nasdaq.com/api/analyst/{sym}/earnings-date',
-                           {**UA_WEB, 'Accept': 'application/json, text/plain, */*', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/'}))
+        j = json.loads(get(f'https://api.nasdaq.com/api/analyst/{sym}/earnings-date', NQ_HDR, tries=3))
         txt = json.dumps(j.get('data') or {}, ensure_ascii=False)
         import re
         m = re.search(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (\d{1,2}), (\d{4})', txt)
@@ -195,29 +264,39 @@ def main():
 
     fin = {}
     for code, name, cik in COS:
+        prev = (old.get('fin') or {}).get(code) or []
+        got, src = [], ''
         try:
-            fin[code] = sec_fin(cik)
-            last = fin[code][-1] if fin[code] else {}
-            print(f'{code} 季報 {len(fin[code])} 季，最新 {last.get("end")} 營收 {last.get("rev")}', flush=True)
+            got, src = sec_fin(cik), 'SEC'
         except Exception as e:  # noqa
-            print(f'{code} 季報抓不到：{e}', flush=True)
-            if code in old.get('fin', {}):
-                fin[code] = old['fin'][code]
+            print(f'{code} SEC 季報抓不到：{e}', flush=True)
+        if not got:
+            got, src = yahoo_fin(code), 'Yahoo'
+        fin[code] = merge_fin(prev, got) if src == 'Yahoo' else (got or prev)
+        last = fin[code][-1] if fin[code] else {}
+        print(f'{code} 季報 {len(fin[code])} 季（{src or "沿用舊的"}），最新 {last.get("end")} 營收 {last.get("rev")}', flush=True)
         time.sleep(0.5)
 
     today = datetime.now(TPE).date()
     earn = {}
     for code, name, cik in COS:
         e = {'last': None, 'next': None, 'src': None, 'hist': []}
+        pe = (old.get('earn') or {}).get(code) or {}
+        rel = []
         try:
             rel = sec_releases(cik)
-            e['hist'] = rel[-8:]
-            e['last'] = rel[-1] if rel else None
-            e['next'] = estimate_next(rel, today)
-            e['src'] = '預估'
         except Exception as ex:  # noqa
             print(f'{code} SEC 公布紀錄抓不到：{ex}', flush=True)
-            e = (old.get('earn') or {}).get(code, e)
+        if not rel:
+            rel = nasdaq_past(code)
+        rel = sorted(set(rel) | set(pe.get('hist') or []))   # 跟以前存的合併，越存越完整
+        if rel:
+            e['hist'] = rel[-8:]
+            e['last'] = rel[-1]
+            e['next'] = estimate_next(rel, today)
+            e['src'] = '預估'
+        elif pe:
+            e = dict(pe)
         nd = nasdaq_date(code)
         if nd and (not e.get('last') or nd > e['last']):
             e['next'], e['src'] = nd, 'Nasdaq'
