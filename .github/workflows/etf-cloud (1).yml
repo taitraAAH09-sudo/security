@@ -1,0 +1,43 @@
+name: ETF 成分強弱台 雲端資料
+
+on:
+  schedule:
+    - cron: '7 1 * * 1-5'    # 台灣 09:07：成分股（MoneyDJ 前一晚更新）
+    - cron: '37 7 * * 1-5'   # 台灣 15:37：當天收盤價
+    - cron: '37 10 * * 1-5'  # 台灣 18:37：再補一次（櫃買有時比較晚）
+  workflow_dispatch:          # Actions 頁可以手動按 Run workflow
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-cloud
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75       # 收盤價每次最多跑 40 分鐘，沒補完的下一次排程接著補
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 全市場每日收盤＋加權指數
+        run: python -u update_etf_market.py
+        continue-on-error: true
+      - name: 全部上市 ETF 的成分股
+        run: python -u update_etf_holdings.py
+        continue-on-error: true
+      - name: 有變動才存回 repo
+        if: always()
+        run: |
+          git config user.name  "etf-bot"
+          git config user.email "etf-bot@users.noreply.github.com"
+          [ -d etfdata ] && git add -A etfdata
+          [ -f etf_holdings.json ] && git add etf_holdings.json
+          true
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "ETF 雲端資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git pull --rebase origin main
+          git push
