@@ -1,0 +1,77 @@
+name: ETF 成分強弱台 雲端資料
+
+on:
+  schedule:
+    - cron: '3 23 * * 1-5'   # 台灣 07:03（週二～週六）：美股七巨頭（前一晚收盤）
+    - cron: '3 8 * * 1-5'    # 台灣 16:03（週一～週五）：台股收盤
+    - cron: '3 10 * * 1-5'   # 台灣 18:03（週一～週五）：盤後篩選台（法人買賣超＋完整行情）
+    - cron: '3 11 * * 1-5'   # 台灣 19:03（週一～週五）：全部 ETF 成分股
+  workflow_dispatch:          # Actions 頁手動按 Run workflow，可以選只跑哪一項
+    inputs:
+      only:
+        description: '要跑哪一項'
+        type: choice
+        default: '全部'
+        options: ['全部', '美股七巨頭', '台股收盤', '盤後篩選台', 'ETF成分股']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: etf-cloud
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 台股收盤＋加權指數
+        id: market
+        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == '台股收盤')) || github.event.schedule == '3 8 * * 1-5'
+        run: python -u update_etf_market.py
+        continue-on-error: true
+      - name: 全部上市 ETF 的成分股
+        id: holdings
+        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == 'ETF成分股')) || github.event.schedule == '3 11 * * 1-5'
+        run: python -u update_etf_holdings.py
+        continue-on-error: true
+      - name: 盤後篩選台（法人買賣超＋完整行情）
+        id: stockx
+        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == '盤後篩選台')) || github.event.schedule == '3 10 * * 1-5'
+        run: python -u update_stock_x.py
+        continue-on-error: true
+      - name: 美股七巨頭（股價＋SEC 季報）
+        id: mag7
+        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == '美股七巨頭')) || github.event.schedule == '3 23 * * 1-5'
+        run: python -u update_us_mag7.py
+        continue-on-error: true
+      - name: 寫入健康紀錄（監控頁用）
+        if: always()
+        continue-on-error: true
+        env:
+          R_MARKET: ${{ steps.market.outcome }}
+          R_HOLD: ${{ steps.holdings.outcome }}
+          R_STOCK: ${{ steps.stockx.outcome }}
+          R_MAG7: ${{ steps.mag7.outcome }}
+          TRIGGER: ${{ github.event_name }}
+          SCHED: ${{ github.event.schedule }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -u cloud_health.py
+      - name: 有變動才存回 repo
+        if: always()
+        run: |
+          git config user.name  "etf-bot"
+          git config user.email "etf-bot@users.noreply.github.com"
+          [ -d etfdata ] && git add -A etfdata
+          [ -f etf_holdings.json ] && git add etf_holdings.json
+          true
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git commit -m "ETF 雲端資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git pull --rebase origin main
+          git push
