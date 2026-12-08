@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V289</title>
+<title>盤後篩選台 V291</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -837,7 +837,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V289</span>
+    <h1>盤後篩選台</h1><span class="ver">V291</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1219,6 +1219,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function log(m,c){const l=$('#log');l.innerHTML+=(l.innerHTML?'\n':'')+(c?`<span class="${c}">${m}</span>`:m);l.scrollTop=l.scrollHeight;}
 
 async function get(url,type){
+  if(type!=='text'){ try{ const cj=await cloudGet(url); if(cj)return cj; }catch(e){ CX_LAST=false; } }
   const ctrl=new AbortController();
   const timer=setTimeout(()=>ctrl.abort(),15000);   // 15 秒逾時，避免卡死
   try{
@@ -1230,6 +1231,119 @@ async function get(url,type){
     throw e;
   }finally{ clearTimeout(timer); }
 }
+
+/* ═══ V290 雲端行情：GitHub 每天 18:03 自動抓好，放在同一個網站的 etfdata/x/ ═══
+   每天一個小檔：上市/上櫃的開高低收量、官方漲跌、外資/投信買賣超、大盤與類股指數。
+   做法：get() 要連證交所/櫃買的那幾支網址，雲端有那一天就直接回「長得一模一樣」的資料，
+   後面的解析、名單、均線、缺口、推薦、追蹤全都不用改；雲端沒有（例如還沒到 18:03 的今天）才照舊直連。 */
+const CX_BASES=['etfdata/x/','https://raw.githubusercontent.com/taitraAAH09-sudo/security/main/etfdata/x/'];
+let CX=null, CX_TRIED=false, CX_LAST=false, INST_CTX=null, FB_BOOT=null;
+const CX_MEM=new Map();
+const cxIdb=(()=>{ let p=null; const open=()=>p||(p=new Promise(res=>{ try{ const r=indexedDB.open('twstkCloud',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>res(null); }catch(e){ res(null); } }));
+  return {
+    get: async k=>{ const db=await open(); if(!db)return null; return new Promise(res=>{ try{ const q=db.transaction('kv').objectStore('kv').get(k); q.onsuccess=()=>res(q.result||null); q.onerror=()=>res(null);}catch(e){res(null);} }); },
+    set: async (k,v)=>{ const db=await open(); if(!db)return; return new Promise(res=>{ try{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=()=>res(); t.onerror=()=>res(); }catch(e){res();} }); },
+    keys: async ()=>{ const db=await open(); if(!db)return []; return new Promise(res=>{ try{ const q=db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>res([]);}catch(e){res([]);} }); },
+    del: async k=>{ const db=await open(); if(!db)return; return new Promise(res=>{ try{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').delete(k); t.oncomplete=()=>res(); t.onerror=()=>res(); }catch(e){res();} }); }
+  }; })();
+async function cxLoad(force){
+  if((CX||CX_TRIED)&&!force)return CX; CX_TRIED=true;
+  for(const b of CX_BASES){
+    try{ const r=await fetch(b+'index.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok)continue;
+      const j=await r.json(); if(j&&Array.isArray(j.days)&&j.days.length){ CX={base:b,days:new Set(j.days),list:j.days.slice().sort(),names:j.names||{},updated:j.updated||''}; break; } }catch(e){}
+  }
+  return CX;
+}
+const cxD=d8=>d8.slice(0,4)+'-'+d8.slice(4,6)+'-'+d8.slice(6,8);
+async function cxDay(d8){
+  if(!CX)return null; const d=d8.length===8?cxD(d8):d8; if(!CX.days.has(d))return null;
+  if(CX_MEM.has(d))return CX_MEM.get(d);
+  let v=await cxIdb.get('cx_'+d);
+  if(!v){ try{ const r=await fetch(CX.base+d+'.json'); if(r.ok){ v=await r.json();
+      if(v&&v.T&&v.O&&v.I&&v.J)cxIdb.set('cx_'+d,v); } }catch(e){} }   // 資料不齊的日子不快取，下次再從雲端拿
+  if(v)CX_MEM.set(d,v);
+  return v||null;
+}
+async function cxPrefetch(ds){
+  const need=ds.filter(d=>CX&&CX.days.has(d)&&!CX_MEM.has(d)); let i=0;
+  await Promise.all(Array.from({length:Math.min(8,need.length)},async()=>{ while(i<need.length){ const d=need[i++]; try{ await cxDay(d); }catch(e){} } }));
+}
+function cxBuildMI(x){
+  const N=CX.names||{}, data=[], s=v=>v==null?'--':String(v);
+  for(const c in x.T){ const [o,h,l,cl,v,dv]=x.T[c];
+    data.push([c,N[c]||c,String(v||0),'','',s(o),s(h),s(l),s(cl),(dv!=null&&dv<0)?'-':'+',dv==null?'':String(Math.abs(dv))]); }
+  return {stat:'OK',tables:[...(x.X||[]),{title:'每日收盤行情（雲端）',fields:['證券代號','證券名稱','成交股數','成交筆數','成交金額','開盤價','最高價','最低價','收盤價','漲跌(+/-)','漲跌價差'],data}]};
+}
+function cxBuildT86(x){
+  const N=CX.names||{}, data=[]; for(const c in x.I){ const [f,i]=x.I[c]; data.push([c,N[c]||c,String(f),String(i)]); }
+  return {stat:'OK',fields:['證券代號','證券名稱','外陸資買賣超股數(不含外資自營商)','投信買賣超股數'],data};
+}
+function cxBuildOTC(x){
+  const N=CX.names||{}, data=[], s=v=>v==null?'--':String(v);
+  for(const c in x.O){ const [o,h,l,cl,v,chg]=x.O[c]; data.push([c,N[c]||c,s(cl),chg==null?'':String(chg),s(o),s(h),s(l),String(v||0)]); }
+  return {tables:[{fields:['代號','名稱','收盤','漲跌','開盤','最高','最低','成交股數'],data}]};
+}
+function cxBuildTpexInst(x){ return Object.entries(x.J).map(([c,[f,i]])=>({SecuritiesCompanyCode:c,ForeignNetShares:f,InvestmentTrustNetShares:i})); }
+async function cloudGet(url){
+  CX_LAST=false;
+  if(!/twse\.com\.tw|tpex\.org\.tw/.test(url))return null;
+  if(!CX&&!CX_TRIED)await cxLoad();
+  if(!CX)return null;
+  let m,x;
+  const HOLD={stat:'今日資料 18:00 後由雲端自動更新'};
+  if((m=url.match(/afterTrading\/MI_INDEX\?date=(\d{8})&type=ALLBUT0999/))){ if(cxHoldToday(m[1])){ CX_LAST=true; return HOLD; } x=await cxDay(m[1]); if(!x||!x.T)return null; CX_LAST=true; return cxBuildMI(x); }
+  if((m=url.match(/fund\/T86\?date=(\d{8})/))){ if(cxHoldToday(m[1])){ CX_LAST=true; return HOLD; } x=await cxDay(m[1]); if(!x||!x.I)return null; CX_LAST=true; return cxBuildT86(x); }
+  if((m=url.match(/afterTrading\/dailyQuotes\?date=([^&]+)/))){ const d8=decodeURIComponent(m[1]).replace(/\D/g,''); if(cxHoldToday(d8)){ CX_LAST=true; return {tables:[{fields:[],data:[]}]}; } x=await cxDay(d8); if(!x||!x.O)return null; CX_LAST=true; return cxBuildOTC(x); }
+  if(/tpex_mainboard_daily_close_quotes/.test(url)&&CX&&cxHoldToday(tpeToday())&&new RegExp(String(+tpeToday().slice(0,4)-1911)+'/'+tpeToday().slice(4,6)+'/'+tpeToday().slice(6)).test(decodeURIComponent(url))){ CX_LAST=true; return []; }
+  if(/tpex_3itrade_hedge/.test(url)&&INST_CTX){ if(cxHoldToday(INST_CTX)){ CX_LAST=true; return []; } x=await cxDay(INST_CTX); if(!x||!x.J)return null; CX_LAST=true; return cxBuildTpexInst(x); }
+  return null;
+}
+// V291：一律用台灣時間判斷（人在伊斯坦堡也一樣）
+const CX_AUTO_H=18, CX_FALLBACK_MIN=19*60+30;   // 18:00 後開始等雲端；19:30 雲端還沒有今天才退回直連
+const tpeNow=()=>new Date(Date.now()+8*3600e3);
+const tpeToday=()=>{ const t=tpeNow(); return t.getUTCFullYear()+String(t.getUTCMonth()+1).padStart(2,'0')+String(t.getUTCDate()).padStart(2,'0'); };
+const tpeMin=()=>{ const t=tpeNow(); return t.getUTCHours()*60+t.getUTCMinutes(); };
+const tpeWeekday=()=>{ const w=tpeNow().getUTCDay(); return w>=1&&w<=5; };
+// 今天是交易日、雲端還沒有今天、也還沒到 19:30 → 先不直連（免得抓到收盤不久、還不完整的今日資料）
+function cxHoldToday(d8){
+  if(!CX||d8!==tpeToday())return false;
+  if(CX.days.has(cxD(d8)))return false;
+  return tpeMin()<CX_FALLBACK_MIN;
+}
+// 上一次 get() 是雲端給的 → 不必等（等待是怕證交所擋，雲端不用）
+const cxGap=ms=>CX_LAST?0:ms;
+// 單檔補歷史：雲端每天都有全市場，直接從裡面撈這一檔
+async function cxBackfill(code,nDays){
+  if(!CX&&!CX_TRIED)await cxLoad();
+  if(!CX)return null;
+  const ds=CX.list.slice(-nDays); await cxPrefetch(ds);
+  const recs=[]; let mkt=null;
+  for(const d of ds){ const x=CX_MEM.get(d); if(!x)continue;
+    let r=x.T&&x.T[code], mk='上市'; if(!r){ r=x.O&&x.O[code]; mk='上櫃'; } if(!r||r[3]==null)continue; mkt=mk;
+    recs.push({date:d.replace(/-/g,''),c:r[3],q:Math.round((r[4]||0)/1000),h:r[1],l:r[2],o:r[0],mkt:mk}); }
+  if(!recs.length)return null;
+  recs.nm=(CX.names||{})[code]; recs.mkt=mkt; recs.exists=true; recs.apiOK=true;
+  return recs;
+}
+let CX_AUTO_BUSY=false;
+// 網頁開著不關：台灣 18:00～22:00 每 5 分鐘看一次雲端，有今天的資料就自動更新
+async function cxAutoCheck(reason){
+  if(CX_AUTO_BUSY||!tpeWeekday())return;
+  const m=tpeMin(); if(m<CX_AUTO_H*60||m>22*60)return;
+  const last=DB.dates&&DB.dates.length?DB.dates[DB.dates.length-1]:'';
+  if(last===tpeToday())return;                       // 今天已經有了
+  if($('#btnFetch').disabled)return;                 // 正在更新中
+  CX_AUTO_BUSY=true;
+  try{
+    const C=await cxLoad(true); if(!C)return;
+    if(C.days.has(cxD(tpeToday()))){ log(`☁ 雲端今天（${fmtD(tpeToday())}）的資料到了，自動更新…`,'ok'); paintStrip(); await runFetch(); }
+  }catch(e){} finally{ CX_AUTO_BUSY=false; try{ paintStrip(); }catch(e){} }
+}
+setInterval(()=>cxAutoCheck('timer'), 5*60*1000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden)cxAutoCheck('focus'); });
+// 舊日子的雲端快取順手清掉（只留雲端還有的）
+async function cxTidy(){ try{ if(!CX)return; for(const k of await cxIdb.keys()){ if(k.startsWith('cx_')&&!CX.days.has(k.slice(3)))await cxIdb.del(k); } }catch(e){} }
 // 透過 CORS 代理拿 JSON（單檔 STOCK_DAY 被瀏覽器擋時用；直連失敗才走代理）
 async function getJSONviaProxy(url){
   // 先直連（有些環境可以）
@@ -1257,6 +1371,7 @@ async function getJSONviaProxy(url){
 }
 // 快速單檔：STOCK_DAY 一個月一次請求（小封包），走代理，約 6 次即可
 async function backfillOneFast(code,months){
+  try{ const cr=await cxBackfill(code,Math.round(months*21)); if(cr&&cr.length>=10)return cr; }catch(e){}
   const recs=[];
   // 先用 Yahoo（最穩）：.TW=上市、.TWO=上櫃，一次就回半年日K
   const ib=$('#ipBody'); if(ib)ib.innerHTML=`<div class="ihint">快速抓取中…（Yahoo 單檔，通常 1-3 秒）</div>`;
@@ -1323,6 +1438,7 @@ async function backfillOneFast(code,months){
 
 /* ═══ 法人買賣超（決定名單） ═══ */
 async function fetchInst(d){
+  INST_CTX=d;
   const res={f:{},i:{}};
   const j=await get(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${d}&selectType=ALLBUT0999&response=json`);
   if(!j.fields||!j.data||!j.data.length)throw new Error('T86 無資料（收盤後約 16:00 才會有）');
@@ -1606,6 +1722,7 @@ async function fetchOtc(d,keep){
 
 /* ═══ 單檔補歷史（新進榜用，一次一個月） ═══ */
 async function backfillOne(code,months){
+  try{ const cr=await cxBackfill(code,Math.round(months*21)); if(cr&&cr.length>=10)return cr; }catch(e){}
   const recs=[]; const d=new Date();
   for(let m=0;m<months;m++){
     const dd=new Date(d.getFullYear(),d.getMonth()-m,1);
@@ -1858,7 +1975,7 @@ async function refreshStaleTracked(note){
     const c=todo[k];
     if(note)note.textContent=`補抓追蹤中缺價的股票 ${k+1}/${todo.length}（${c}）…`;
     // 只走 Yahoo（一次就回半年日 K），不再退回逐月 × 多個代理那條很慢的路
-    let rs=[]; try{
+    let rs=(await cxBackfill(c,60).catch(()=>null))||[]; if(!rs.length) try{
       let rows=await yahooChart(c+'.TW','6mo'), mk='上市';
       if(!rows||!rows.length){ rows=await yahooChart(c+'.TWO','6mo'); mk='上櫃'; }
       if(rows&&rows.length){ rs=rows; rs.mkt=mk; }
@@ -1904,13 +2021,13 @@ async function doFetch(){
         try{ const r=await fetchInst(s);
           const nf=Object.keys(r.f).length,ni=Object.keys(r.i).length;
           if(nf||ni){DB.insts[s]={f:r.f,i:r.i};iDays.push(s);log(`法人 ${fmtD(s)} ✓　外資 ${nf} 檔 / 投信 ${ni} 檔`,'ok');}
-          else if(isToday)log(`${fmtD(s)} 今日尚未收盤，略過`);   // 灰字，正常情況
+          else if(isToday)log(cxHoldToday(s)?`${fmtD(s)} 法人：今日資料 18:00 後由雲端自動更新`:`${fmtD(s)} 今日尚未收盤，略過`);   // 灰字，正常情況
           else log(`${fmtD(s)} 解析到 0 檔（欄位可能又改版了）`,'err');
         }catch(e){
-          if(isToday)log(`${fmtD(s)} 今日尚未收盤，略過`);        // 灰字，正常情況
+          if(isToday)log(cxHoldToday(s)?`${fmtD(s)} 法人：今日資料 18:00 後由雲端自動更新`:`${fmtD(s)} 今日尚未收盤，略過`);        // 灰字，正常情況
           else log(`${fmtD(s)} 法人：${e.message}`,'err');
         }
-        await sleep(gap);
+        await sleep(cxGap(gap));
       }
     }
     d0.setDate(d0.getDate()-1);
@@ -1971,12 +2088,13 @@ async function doFetch(){
     let recs=[],hit=false;
     try{const a=await fetchTse(dy,uni); if(a){recs=recs.concat(a);hit=true;}}
     catch(e){log(`${fmtD(dy)} 上市：${e.message}`,'err');}
-    await sleep(gap);
+    await sleep(cxGap(gap));
     if(otc&&!ABORT){
       try{const b=await fetchOtc(dy,uni); if(b&&b.length){recs=recs.concat(b);hit=true;}}catch(e){}
-      await sleep(gap);
+      await sleep(cxGap(gap));
     }
     if(hit){commitDay(dy,recs);log(`${fmtD(dy)}  ${recs.length} 檔`);}
+    else if(cxHoldToday(dy)){ log(`${fmtD(dy)}  今日資料 18:00 後由雲端自動更新（先用前一個交易日）`); }
     else{ if(!DB.dates.includes(dy))DB.nodata.push(dy); log(`${fmtD(dy)}  ${DB.dates.includes(dy)?'來源暫無資料（保留舊的）':'休市'}`);}
   }
 
@@ -2197,6 +2315,17 @@ async function fetchIndexCloses(which){
   // 合理性檢查：指數不會單日跳 12%，跳這麼多代表抓到的不是收盤指數欄（端點改版）
   const sane = closes => { for(let k=1;k<closes.length;k++){ const a=closes[k-1],b=closes[k]; if(a>0&&Math.abs(b-a)/a>0.12)return false; } return true; };
 
+  // ⓪ V290：加權指數先讀雲端（GitHub 每天抓好的 etfdata/index.json），不用另外連證交所
+  if(which==='twse'){
+    try{
+      if(!CX&&!CX_TRIED)await cxLoad();
+      const base=CX?CX.base.replace(/x\/$/,''):'etfdata/';
+      const r=await fetch(base+'index.json?t='+Date.now(),{cache:'no-store'});
+      if(r.ok){ const j=await r.json(); const rows=(j.rows||[]).filter(x=>x[1]>LO&&x[1]<HI).slice(-80);
+        if(rows.length>=20){ const closes=rows.map(x=>x[1]);
+          if(sane(closes)){ STR_DIAG[which]=''; const m=mkMA(closes); m.src='雲端到 '+fmtD(rows[rows.length-1][0].replace(/-/g,'')); return m; } } }
+    }catch(e){}
+  }
   // ① 先用快取（「更新並篩選」時順便存的指數歷史）。跟雲端一起同步，所以匯入後不必再連網重抓。
   const need = (DB.dates&&DB.dates.length)?DB.dates[DB.dates.length-1]:'';
   if(DB[HK]){
@@ -2834,11 +2963,22 @@ function updateQuota(){
     + `這一塊是本站所有工具（專卷、Gurus、活動頁…）共用的。塞滿了它們會存不了東西。\n`
     + `其中本工具只佔 ${mb(ls.mine)}MB，其他工具 ${mb(ls.other)}MB。\n\n最大的幾項：\n${top}\n\n點一下可以清掉本工具的殘留。`;
 }
+// 行情日期旁的小字：今天還沒更新 → 告訴你幾點自動更新；更新好了 → 打勾
+function cxTodayNote(){
+  try{
+    const last=DB.dates&&DB.dates.length?DB.dates[DB.dates.length-1]:'';
+    const st='font-size:11px;font-weight:600;margin-left:8px;padding:1px 7px;border-radius:8px';
+    if(!tpeWeekday())return '';
+    if(last===tpeToday())return `<span style="${st};background:#1f3a2a;color:#6fe39a">✓ 今日已更新</span>`;
+    if(CX_AUTO_BUSY)return `<span style="${st};background:#3a2f12;color:#fca311">雲端更新中…</span>`;
+    return `<span style="${st};background:#2a2f3a;color:#c9d1d9">今日資料 18:00 後自動更新</span>`;
+  }catch(e){ return ''; }
+}
 function paintStrip(){
   // V274 測試：四格壓成三格——交易日數與追蹤檔數合併成一行小字，它們是診斷用的，不必跟日期一樣大
   document.body.classList.toggle('hasdata',DB.dates.length>0);
   $('#strip').innerHTML=[
-    ['行情日期',fmtD(DB.dates[DB.dates.length-1])],
+    ['行情日期',fmtD(DB.dates[DB.dates.length-1])+cxTodayNote()],
     ['法人日期',fmtD(DB.inst.date)],
     ['資料量',`${DB.dates.length} 天 · ${Object.keys(DB.stocks).length} 檔`]
   ].map(([a,b])=>`<div class="cellx"><s>${a}</s><b>${b}</b></div>`).join('');
@@ -3780,12 +3920,12 @@ async function backfillOneViaDaily(code,days){
         }catch(e){recs.lastErr=e.message;}
       }
       if(!hit && market!=='上市'){   // 上市沒有且未確定是上市 → 試上櫃
-        if(market!=='上櫃')await sleep(gap);
+        if(market!=='上櫃')await sleep(cxGap(gap));
         try{ const b=await fetchOtc(s,keep);
           if(b&&b.length){const r=b[0];recs.push({date:s,c:r.c,q:r.q,h:r.h,l:r.l,o:r.o,name:r.name,mkt:'上櫃'});recs.nm=r.name;recs.exists=true;recs.apiOK=true;hit=true;got++;market='上櫃';}
         }catch(e){}
       }
-      await sleep(gap);
+      await sleep(cxGap(gap));
       if(ABORT)break;
     }
     d.setDate(d.getDate()-1);
@@ -6059,7 +6199,7 @@ $('#btnTour').onclick=tourStart;
   paintStrip(); paintFbAuth();
   if(!$('#fbAuto').checked&&fbEnd())checkCloudNewer();
   if($('#fbAuto').checked){
-    (async()=>{
+    FB_BOOT=(async()=>{
       let url=$('#fbUrl').value.trim();
       if(!url){fbLog('偵測資料庫網址…');url=await fbDetect();}
       if(url){checkCloudNewer();await fbPull(true);checkCloudNewer();}
@@ -6072,6 +6212,17 @@ $('#btnTour').onclick=tourStart;
     :'尚未抓過資料。按上面「更新並篩選」開始。';
   const seen=await store.get('tour_seen_v1');
   if(!seen)setTimeout(tourStart,500);
+  // V290：雲端有比本機新的交易日 → 自動按一次「更新並篩選」（資料從雲端讀，幾秒就好）
+  (async()=>{
+    const C=await cxLoad(); if(!C)return;
+    cxTidy();
+    if(FB_BOOT){ try{ await FB_BOOT; }catch(e){} }
+    const lastCloud=C.list[C.list.length-1].replace(/-/g,'');
+    const lastLocal=DB.dates&&DB.dates.length?DB.dates[DB.dates.length-1]:'';
+    log(`☁ 雲端行情到 ${fmtD(lastCloud)}（每天 18:00 後自動更新；網頁開著也會自己換成最新）`,'ok');
+    paintStrip();
+    if(lastCloud>lastLocal&&!$('#btnFetch').disabled){ log('雲端有比本機新的資料，自動更新…','ok'); await sleep(300); runFetch(); }
+  })();
   updateStrength();   // 開頁時抓一次大盤/櫃買強度
 })();
 </script>
