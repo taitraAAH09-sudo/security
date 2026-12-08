@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V36</title>
+<title>點名台 V37</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V36</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V37</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -176,6 +176,7 @@ a.btn{text-decoration:none;display:inline-block}
       <span class="grow"></span>
       <span class="hint" id="lastRun"></span>
     </div>
+    <div class="hint" id="autoInfo" style="margin-top:8px"></div>
     <progress id="prog" max="100" value="0" hidden></progress>
     <div class="status" id="status"></div>
     <div id="pasteWrap" hidden style="margin-top:12px">
@@ -401,6 +402,7 @@ async function boot(){
     }
     else { try{ await fbPut("themes", DEFAULT_THEMES); setStatus("後台還沒有對照表，已寫入內建預設，之後在 Firebase 直接改。"); }catch(e){} }
     if (c && typeof c === "object") CALLS = { ...CALLS, ...c };
+    showAuto();
     if (s && typeof s === "object") SEEN = { ...SEEN, ...s };
     cache(); render();
     if (!AI.key){ dot("on","關鍵詞模式"); return; }
@@ -411,6 +413,29 @@ async function boot(){
     }catch(e){ AI.key = ""; dot("on","關鍵詞模式"); setStatus("AI key 無效，已改用關鍵詞比對。" + e.message); }
   }catch(e){ dot("bad","後台連線失敗"); setStatus(e.message, true); }
 }
+
+/* ---------- 雲端自動抓（GitHub Actions 每 4 小時一次，寫進同一個 Firebase） ---------- */
+const AUTO_HOURS = [0,4,8,12,16,20], AUTO_MIN = 33;
+function nextAuto(){
+  const now = new Date(), tpe = new Date(now.toLocaleString("en-US", { timeZone:"Asia/Taipei" }));
+  const m = tpe.getHours()*60 + tpe.getMinutes();
+  const n = AUTO_HOURS.map(h => h*60 + AUTO_MIN).find(x => x > m) ?? (24*60 + AUTO_MIN);
+  const left = n - m, hh = String(Math.floor(n/60)%24).padStart(2,"0");
+  return { at: `${hh}:${AUTO_MIN}`, left: left >= 60 ? `${Math.floor(left/60)} 小時 ${left%60} 分` : `${left} 分` };
+}
+async function showAuto(){
+  let a = null; try{ a = await fbGet("autoRun"); }catch(e){}
+  const n = nextAuto();
+  $("#autoInfo").innerHTML = `☁ 雲端每 4 小時自動抓一次（台北 00:33／04:33／08:33／12:33／16:33／20:33），不開網頁也會跑。`
+    + (a && a.text ? `上次自動：<b>${esc(a.text)}</b>，看了 ${a.read||0} 則、挑出 ${a.calls||0} 個點名（${esc(a.mode||"")}）。` : "")
+    + `下一次 <b>${n.at}</b>（約 ${n.left} 後）。`;
+  if (a && a.text) $("#lastRun").textContent = "上次更新 " + a.text + (LAST && !String(LAST).includes("雲端") ? "／手動 " + LAST : "");
+}
+// 網頁開著：每 10 分鐘向後台拿一次，雲端抓到新的就自己出現
+setInterval(async () => {
+  try{ const c = await fbGet("calls"); if (c && typeof c === "object"){ CALLS = { ...CALLS, ...c }; cache(); render(); } }catch(e){}
+  showAuto();
+}, 10*60*1000);
 
 /* ---------- 抓取（RSS / HTML / markdown 多重策略） ---------- */
 const FEED_HTML = "https://www.trumpstruth.org/?per_page=100";
