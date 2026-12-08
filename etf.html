@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V22</title>
+<title>ETF 成分強弱台 V24</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -151,7 +151,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V22</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V24</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -173,13 +173,18 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
   </div>
   <div class="row" style="margin-top:10px;gap:8px"><span class="muted">常見：</span><span id="chips" class="row" style="gap:8px"></span></div>
   <div class="chips-note">按鈕顏色＝最近一次分析的結論：<b style="color:#0f7a2a">綠＝偏空</b>、<b style="color:#c62828">紅＝偏多</b>、<b style="color:#c77700">橘＝過熱</b>、<b style="color:#6b7078">灰＝盤整</b>；顏色變淡＝不是今天分析的。點一下重新分析。</div>
-  <div id="dataInfo" class="muted" style="margin-top:8px"></div>
-  <div id="cloudInfo" class="muted"></div>
-  <div id="scanInfo" class="muted"></div>
-  <div class="muted" style="margin-top:2px"><span id="stInfo"></span> <a href="#" id="clearCache" style="color:#888">清除暫存</a></div>
+  <details id="statusBox" style="margin-top:8px">
+    <summary id="statusSum" class="muted" style="font-size:12px">ⓘ 資料狀態</summary>
+    <div style="padding:4px 0 0 14px">
+      <div id="dataInfo" class="muted"></div>
+      <div id="cloudInfo" class="muted"></div>
+      <div id="scanInfo" class="muted"></div>
+      <div class="muted"><span id="stInfo"></span> <a href="#" id="clearCache" style="color:#888">清除暫存</a></div>
+    </div>
+  </details>
   <div class="prog" id="prog"><div></div></div>
   <div id="log"></div>
-  <details id="pasteBox" style="margin-top:10px">
+  <details id="pasteBox" style="margin-top:10px;display:none">
     <summary>抓不到成分股？自己貼成分清單（一行一檔：代號 權重%，名稱可有可無）</summary>
     <textarea id="paste" placeholder="2330 台積電 55.2&#10;2317 鴻海 4.8&#10;2454 聯發科 4.1"></textarea>
     <div class="row" style="margin-top:6px"><button id="usePaste">用這份清單分析</button><span class="muted">權重可以是任何比例，會自動換算成 100%</span></div>
@@ -264,7 +269,14 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <div><h2 style="font-size:20px">美股七巨頭 vs 大盤</h2>
-        <div class="muted" id="usInfo">讀取中…</div></div>
+        <div class="row" style="margin-top:8px;gap:10px">
+          <button id="usRefresh" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d">⚡ 更新全部</button>
+          <span style="display:inline-flex;flex-direction:column;line-height:1.35">
+            <span id="usLast" class="muted" style="font-size:13px"></span>
+            <span class="muted" style="font-size:11px;color:#999">※ 美股約台灣清晨 5 點收盤，雲端每天 09:07 抓前一晚的收盤</span>
+          </span>
+        </div>
+        <div class="muted" id="usInfo" style="margin-top:6px">讀取中…</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
         <div class="rangebar" id="usRange"></div>
         <div class="rangebar"><span class="muted">跟誰比：</span><span id="usBench" class="rangebar"></span></div>
@@ -300,7 +312,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V22';
+const VERSION = 'V24';
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
   '0050':{date:'2026/12/04',h:'2330,台積電,59.57;2454,聯發科,6.12;2317,鴻海,2.94;2308,台達電,2.50;3711,日月光投控,2.07;1303,南亞,1.40;2383,台光電,1.40;2891,中信金,1.21;2881,富邦金,1.17;2303,聯電,1.15;3037,欣興,1.12;3017,奇鋐,0.99;2882,國泰金,0.99;2887,台新新光金,0.85;2345,智邦,0.85;2885,元大金,0.79;2382,廣達,0.77;2884,玉山金,0.69;2412,中華電,0.66;2327,國巨,0.65;2886,兆豐金,0.61;2890,永豐金,0.58;2357,華碩,0.58;3443,創意,0.58;3231,緯創,0.53;6669,緯穎,0.52;2360,致茂,0.51;2408,南亞科,0.50;2883,凱基金,0.50;3653,健策,0.48;2892,第一金,0.46;2301,光寶科,0.46;3008,大立光,0.45;2059,川湖,0.43;2880,華南金,0.42;6446,藥華藥,0.42;1216,統一,0.40;2344,華邦電,0.39;4958,臻鼎-KY,0.35;2368,金像電,0.33;3665,貿聯-KY,0.32;2395,研華,0.31;2603,長榮,0.31;5880,合庫金,0.30;2449,京元電子,0.25;7769,鴻勁,0.21;8046,南電,0.20;4904,遠傳,0.20;3045,台灣大,0.19;6505,台塑化,0.11'},
@@ -379,7 +391,8 @@ async function pruneDays(){ // 直接看資料庫裡有哪些交易日，超過�
     for(const d of days.slice(0, days.length-KEEP_DAYS)){ await store.del('T:'+d); await store.del('O:'+d); }
   }catch(e){}
 }
-async function storageInfo(){
+async function storageInfo(){ await _storageInfo(); try{ refreshStatus(); }catch(e){} }
+async function _storageInfo(){
   const ok = await store.check();
   const n = (await store.keys()).filter(k=>/^T:\d{4}-/.test(k)).length;
   $('#stInfo').innerHTML = ok
@@ -693,6 +706,13 @@ async function loadData(force){
   }
   showDataInfo();
   return DATA;
+}
+function refreshStatus(){
+  const warn = [...document.querySelectorAll('#statusBox b')].some(b=>/⚠|不能存檔/.test(b.textContent)) || /還沒讀到/.test((($('#cloudInfo')||{}).textContent||'')+(($('#dataInfo')||{}).textContent||''));
+  const C = (typeof CLOUD!=='undefined') ? CLOUD : null;
+  const s = $('#statusSum');
+  if(warn){ s.innerHTML = '<b style="color:#b3261e">⚠ 資料狀態有問題，點開看</b>'; $('#statusBox').open = true; }
+  else s.textContent = C ? `ⓘ 資料狀態：雲端 ${fmtTime(C.updated)} ✓（點開看細節）` : 'ⓘ 資料狀態（點開看細節）';
 }
 function fmtTime(iso){ if(!iso) return '—'; const d=new Date(iso); if(isNaN(d)) return iso; const t=new Date(d.getTime()+8*3600e3).toISOString(); return t.slice(5,10).replace('-','/')+' '+t.slice(11,16); }
 function showDataInfo(){
@@ -1107,7 +1127,7 @@ async function run(etf, holdingsOverride, force){
       // 2) 證交所／櫃買直連
       holdings = holdings || await getHoldings(etf, force);
       if(!holdingsOverride) meta = holdMeta;
-      if(!holdings || !holdings.length){ $('#pasteBox').open = true; throw new Error(DATA ? `${etf} 不在每日成分檔裡（可能是上櫃 ETF、債券或海外型）。上櫃的可以加進 repo 的 etf_list.txt，隔天就會自動抓；或在下方貼成分清單。` : `抓不到 ${etf} 的成分股：GitHub 每日成分檔還沒接上，而這台電腦連 MoneyDJ 也不通。接上排程後任何上市 ETF 都能查。`); }
+      if(!holdings || !holdings.length){ $('#pasteBox').style.display=''; $('#pasteBox').open = true; throw new Error(DATA ? `${etf} 不在每日成分檔裡（可能是上櫃 ETF、債券或海外型）。上櫃的可以加進 repo 的 etf_list.txt，隔天就會自動抓；或在下方貼成分清單。` : `抓不到 ${etf} 的成分股：GitHub 每日成分檔還沒接上，而這台電腦連 MoneyDJ 也不通。接上排程後任何上市 ETF 都能查。`); }
       holdings = holdings.filter(h=>h.w>0);
       const codes = [...new Set([etf, ...holdings.map(h=>h.code), ...cmpSel])];
       const nm = await store.get('NM'); if(nm) Object.assign(NAMES, nm);
@@ -1127,6 +1147,7 @@ async function run(etf, holdingsOverride, force){
     renderCmpBtns(); renderRangeBtns(); renderChips();
     doAnalyze();
     log('完成');
+    setTimeout(()=>{ if(!logEl.querySelector('.err')) logEl.innerHTML=''; }, 1500);
   }catch(e){ log(e.message, true); console.error(e); }
   finally{ busy=false; $('#go').disabled=false; setProg(null); hideBusy(); }
 }
@@ -1135,8 +1156,9 @@ async function run(etf, holdingsOverride, force){
 const US_COLORS = {AAPL:'#257de0', MSFT:'#00b894', NVDA:'#6a4ce2', GOOGL:'#f2a600', AMZN:'#f47230', META:'#ee7fac', TSLA:'#8a5a2b'};
 let US = null, usDays = 60, usBench = 'NDX';
 const BENCH = [['NDX','那斯達克'],['SOX','費半'],['SPX','S&P 500']];
-async function loadUS(){
-  if(US) return US;
+async function loadUS(force){
+  if(US && !force) return US;
+  if(force){ US = null; await loadCloud(true); }
   await loadCloud();
   const bases = [...new Set([...(CLOUD?[CLOUD.base]:[]), ...CLOUD_BASES])];
   for(const b of bases){
@@ -1145,14 +1167,18 @@ async function loadUS(){
   return US;
 }
 function ffill(a){ const o=[]; let l=null; for(const v of a){ if(v!=null) l=v; o.push(l); } return o; }
-async function renderUS(){
-  showBusy('讀取中'); busyMsg('讀取美股七巨頭資料…');
+async function renderUS(force){
+  showBusy(force ? '更新中' : '讀取中'); busyMsg(force ? '重新讀取雲端最新的美股資料…' : '讀取美股七巨頭資料…');
   try{
-    const U = await loadUS();
+    const U = await loadUS(force);
+    $('#usLast').innerHTML = U ? `雲端更新：<b>${fmtTime(U.updated)}</b>｜美股收盤到 <b>${U.dates[U.dates.length-1].slice(5).replace('-','/')}</b>` : '雲端還沒有美股資料';
     $('#usRange').innerHTML = RANGES.map(([n,t])=>`<button class="sm ${n===usDays?'on':''}" data-n="${n}">${t}</button>`).join('');
     $('#usBench').innerHTML = BENCH.map(([k,t])=>`<button class="sm ${k===usBench?'on':''}" data-k="${k}">${t}</button>`).join('');
-    if(!U){ $('#usInfo').innerHTML = '<b style="color:#b3261e">還沒有美股資料。</b>要等 GitHub 排程跑過「美股七巨頭」那一步（每天早上 09:07 自動跑，或到 Actions 手動 Run workflow）。'; return; }
-    $('#usInfo').textContent = `股價與季報由 GitHub 每天自動更新（${fmtTime(U.updated)}）｜美股收盤資料到 ${U.dates[U.dates.length-1]}（台灣早上 5 點左右收盤）`;
+    const others = [...document.querySelectorAll('#usSec > .card')].slice(1);
+    if(!U){ others.forEach(c=>c.style.display='none'); $('#usSum').innerHTML='';
+      $('#usInfo').innerHTML = '<b style="color:#b3261e">雲端還沒有美股資料。</b>要等 GitHub 排程跑過「美股七巨頭」那一步才會有（平日 09:07／15:37／18:37 自動跑，或到 Actions 手動 Run workflow，美股約 1 分鐘）。'; return; }
+    others.forEach(c=>c.style.display='');
+    $('#usInfo').textContent = '';
     const N = U.dates.length, st = Math.max(0, N-1-usDays), L = U.dates.slice(st);
     const P = {}; for(const k in U.px) P[k] = ffill(U.px[k]);
     const bk = P[usBench] ? usBench : (P.NDX ? 'NDX' : 'SPX');
@@ -1276,6 +1302,7 @@ $('#tabTW').onclick = ()=>{ $('#tabTW').classList.add('on'); $('#tabUS').classLi
 $('#tabUS').onclick = ()=>{ $('#tabUS').classList.add('on'); $('#tabTW').classList.remove('on'); $('#usSec').classList.remove('hidden'); $('#twSec').classList.add('hidden'); renderUS(); };
 $('#usRange').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; usDays=+b.dataset.n; renderUS(); };
 $('#usTw').onchange = ()=>renderUS();
+$('#usRefresh').onclick = ()=>renderUS(true);
 $('#usBench').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; usBench=b.dataset.k; renderUS(); };
 
 function renderChips(){
@@ -1297,6 +1324,7 @@ renderChips();
     ? (C.stale ? `<b style="color:#b3261e">⚠ 雲端收盤資料已經超過 5 天沒更新（${fmtTime(C.updated)}），改直接連證交所；請到 GitHub 的 Actions 頁看排程</b>`
                : `☁ 雲端收盤資料：${C.days.size} 個交易日，更新到 ${fmtTime(C.updated)}——換電腦開也不用重抓`)
     : '☁ 還沒讀到雲端收盤資料（etfdata/），目前每台電腦要自己從證交所抓。';
+  refreshStatus();
   autoScan();
 })();
 $('#clearCache').onclick = async e=>{ e.preventDefault(); if(!confirm('清除這個工具存在本機的股價暫存？（不影響其他工具，下次分析會重新抓）')) return; const h = HIST; await store.clear(); await store.set('HIST', h); storageInfo(); log('已清除本機股價暫存（按鈕上的顏色紀錄保留）'); };
