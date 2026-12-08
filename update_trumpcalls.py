@@ -35,6 +35,8 @@ def log(*a):
 
 def http(url, data=None, method=None, headers=None, timeout=25):
     h = dict(UA)
+    if 'sec.gov' in url:   # SEC 規定要寫聯絡方式，不然回 403
+        h['User-Agent'] = 'trumpcalls-bot taitraaah09@users.noreply.github.com'
     if headers:
         h.update(headers)
     req = urllib.request.Request(url, data=data, headers=h, method=method)
@@ -61,7 +63,9 @@ def fb_put(sub, val):
 
 
 def safe_key(s):
-    return re.sub(r'[.#$\[\]/]', '_', str(s))[:160]
+    # Firebase 的 key 不能有 . # $ [ ] / 和換行、控制字元
+    s = re.sub(r'[\x00-\x1f\x7f]+', ' ', str(s))
+    return re.sub(r'[.#$\[\]/]', '_', s).strip()[:160]
 
 
 def strip_html(s):
