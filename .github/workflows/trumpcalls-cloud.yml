@@ -1,0 +1,27 @@
+name: 川普點名台 雲端自動抓
+
+on:
+  schedule:
+    # 每 4 小時一次，一天 6 次（台北 00:33／04:33／08:33／12:33／16:33／20:33）
+    # 用 :33 分是為了跟 ETF 那支（:03 分）錯開
+    - cron: '33 0,4,8,12,16,20 * * *'
+  workflow_dispatch:          # Actions 頁手動按 Run workflow 也可以馬上跑一次
+
+permissions:
+  contents: read              # 結果寫進 Firebase，不用改 repo
+
+concurrency:
+  group: trumpcalls-cloud
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 抓 Truth Social＋新聞，判讀後寫進 Firebase
+        run: python -u update_trumpcalls.py
