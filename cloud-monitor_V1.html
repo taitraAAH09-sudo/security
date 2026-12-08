@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雲端資料監控台 V1</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--line:#e3e6ea;--text:#191919;--dim:#666;--ok:#1a8a3a;--warn:#c77700;--bad:#c62828}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;font-size:14px}
+header{background:#14213d;color:#fff;padding:14px 20px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:20px} header .ver{font-size:12px;background:#fca311;color:#14213d;border-radius:4px;padding:1px 6px;font-weight:700}
+header .sub{font-size:12px;opacity:.75}
+header.ok{background:#14532d} header.warn{background:#8a5300} header.bad{background:#8b1d1d}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:17px}
+.muted{color:var(--dim);font-size:12px}
+.big{font-size:24px;font-weight:800}
+.tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.task{border:2px solid var(--line);border-radius:10px;padding:12px 14px}
+.task.ok{border-color:#9fd8ae;background:#f1faf3} .task.warn{border-color:#f2c46b;background:#fff8e8} .task.bad{border-color:#f0a0a0;background:#fdf0f0}
+.task h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)} .dot.none{background:#bbb}
+.task .st{font-weight:700;margin:4px 0}
+.task.ok .st{color:var(--ok)} .task.warn .st{color:var(--warn)} .task.bad .st{color:var(--bad)}
+.bar{height:14px;background:#eceff2;border-radius:7px;overflow:hidden;margin:8px 0 4px}
+.bar>div{height:100%;background:var(--ok)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:#f3f4f6;font-weight:600}
+td.r,th.r{text-align:right}
+.i-ok{color:var(--ok);font-weight:700} .i-bad{color:var(--bad);font-weight:700} .i-skip{color:#aaa}
+a{color:#257de0}
+button{font-family:inherit;font-size:14px;padding:7px 14px;border:1px solid #c9ced4;background:#fff;border-radius:8px;cursor:pointer}
+</style>
+</head>
+<body>
+<header id="hd"><h1>雲端資料監控台</h1><span class="ver">V1</span><span class="sub" id="hdSub">讀取中…</span></header>
+<main>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div><div class="muted">整體狀況</div><div class="big" id="overall">讀取中…</div></div>
+      <div><button id="reload">↻ 重新讀取</button></div>
+    </div>
+    <div class="muted" id="overallNote" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <h2>四項排程任務</h2>
+    <div class="tasks" id="tasks"></div>
+    <div class="muted" style="margin-top:10px">燈號規則：綠＝資料是最新的；黃＝晚了一個交易日（多半是遇到休市，或排程還沒跑到）；紅＝晚了兩個交易日以上，或最近一次失敗。所有時間都是台灣時間。</div>
+  </div>
+
+  <div class="card">
+    <h2>容量</h2>
+    <div id="cap"></div>
+  </div>
+
+  <div class="card">
+    <h2>最近執行紀錄</h2>
+    <div class="muted" style="margin-bottom:8px">✓ 成功　✗ 失敗　– 這次沒排到（每個時段只跑自己那一項；手動 Run workflow 會四項全跑）</div>
+    <div style="overflow:auto"><table id="runs"></table></div>
+  </div>
+
+  <div class="card muted">
+    資料來源：GitHub 排程每次跑完寫入的 <code>etfdata/health.json</code>，加上 GitHub 公開 API 的 repo 大小。網站流量 GitHub 沒有公開數字，所以這裡看不到；以目前用量估算遠低於每月 100GB 的上限。
+  </div>
+</main>
+<script>
+const VERSION='V1';
+const REPO='taitraAAH09-sudo/security';
+const BASES=['etfdata/','https://raw.githubusercontent.com/'+REPO+'/main/etfdata/'];
+const $=s=>document.querySelector(s);
+const TASKS=[
+  {k:'mag7',     name:'美股七巨頭',           when:'每天 07:03（週二～週六）', part:'us'},
+  {k:'market',   name:'台股收盤（ETF 工具）',  when:'每天 16:03（週一～週五）', part:'d'},
+  {k:'stockx',   name:'盤後篩選台（法人＋行情）', when:'每天 18:03（週一～週五）', part:'x'},
+  {k:'holdings', name:'全部 ETF 成分股',      when:'每天 19:03（週一～週五）', part:'holdings'},
+];
+// ---- 台灣時間工具 ----
+const tpe=()=>new Date(Date.now()+8*3600e3);
+const ds=d=>d.toISOString().slice(0,10);
+function prevWeekday(d){ const x=new Date(d); do{ x.setUTCDate(x.getUTCDate()-1); }while(x.getUTCDay()===0||x.getUTCDay()===6); return x; }
+// 某項資料「現在應該要到哪一天」
+function expectedDay(k){
+  const now=tpe(), wd=now.getUTCDay(), min=now.getUTCHours()*60+now.getUTCMinutes();
+  const isWd=wd>=1&&wd<=5;
+  if(k==='market'||k==='stockx'){
+    const cut = k==='market' ? 16*60+40 : 18*60+50;   // 排程常晚十幾分鐘，給一點寬限
+    return ds(isWd&&min>=cut ? now : prevWeekday(now));
+  }
+  if(k==='mag7'){ // 美股：台灣早上 7:40 後應該有「前一個美國交易日」
+    const base = min>=7*60+40 ? now : new Date(now.getTime()-864e5);
+    return ds(prevWeekday(base));
+  }
+  return null;
+}
+function weekdaysBetween(a,b){ // a<b，算中間差幾個平日
+  let n=0, x=new Date(a+'T00:00:00Z'); const e=new Date(b+'T00:00:00Z');
+  while(x<e){ x.setUTCDate(x.getUTCDate()+1); const w=x.getUTCDay(); if(w>=1&&w<=5)n++; }
+  return n;
+}
+const fmtT=s=>s?s.slice(5,16).replace('T',' ').replace('-','/'):'—';
+const kb=b=>b==null?'—':(b>=1048576?(b/1048576).toFixed(1)+' MB':(b/1024).toFixed(0)+' KB');
+
+function judge(t,H){
+  const p=(H.parts||{})[t.part]||{}, last=p.last, okAt=(H.last_ok||{})[t.k];
+  const lastRun=(H.runs||[]).find(r=>r[t.k]&&r[t.k]!=='skipped');
+  const failed = lastRun && lastRun[t.k]==='failure';
+  let lv='ok', msg;
+  if(t.k==='holdings'){
+    const hrs = okAt ? (Date.now()-new Date(okAt).getTime())/36e5 : 1e9;
+    lv = hrs<=30 ? 'ok' : hrs<=80 ? 'warn' : 'bad';
+    msg = okAt ? `上次成功 ${fmtT(okAt)}（${Math.round(hrs)} 小時前）` : '還沒成功過';
+  } else {
+    const exp=expectedDay(t.k);
+    if(!last){ lv='bad'; msg='還沒有資料'; }
+    else if(last>=exp){ lv='ok'; msg=`資料到 ${last.slice(5).replace('-','/')}（最新）`; }
+    else { const lag=weekdaysBetween(last,exp); lv = lag<=1 ? 'warn' : 'bad'; msg=`資料到 ${last.slice(5).replace('-','/')}，應該要到 ${exp.slice(5).replace('-','/')}（晚 ${lag} 個交易日）`; }
+  }
+  if(failed && lv==='ok') lv='warn';
+  if(failed) msg += '｜最近一次這項失敗';
+  return {lv,msg,okAt,last,p};
+}
+
+async function load(){
+  let H=null;
+  for(const b of BASES){ try{ const r=await fetch(b+'health.json?t='+Date.now(),{cache:'no-store'}); if(r.ok){ H=await r.json(); break; } }catch(e){} }
+  let liveKb=null;
+  try{ const r=await fetch('https://api.github.com/repos/'+REPO); if(r.ok) liveKb=(await r.json()).size; }catch(e){}
+  if(!H){ $('#overall').textContent='還沒有健康紀錄'; $('#overallNote').textContent='排程要跑過一次新版（含「寫入健康紀錄」那一步）才會有。'; $('#hdSub').textContent=''; return; }
+  $('#hdSub').textContent=`最後一次排程：${fmtT(H.updated)}`;
+  // 任務
+  const J=TASKS.map(t=>({t,...judge(t,H)}));
+  $('#tasks').innerHTML=J.map(({t,lv,msg,okAt,p})=>`<div class="task ${lv}">
+    <h3><span class="dot ${lv}"></span>${t.name}</h3>
+    <div class="muted">${t.when}</div>
+    <div class="st">${{ok:'正常',warn:'注意',bad:'有問題'}[lv]}</div>
+    <div>${msg}</div>
+    <div class="muted" style="margin-top:4px">上次成功：${fmtT(okAt)}｜${p.files||0} 個檔、${kb(p.bytes)}</div></div>`).join('');
+  // 整體
+  const worst = J.some(x=>x.lv==='bad')?'bad':J.some(x=>x.lv==='warn')?'warn':'ok';
+  const repoKb = liveKb ?? H.repo_kb;
+  const capPct = repoKb ? repoKb/1048576*100 : 0;
+  const capLv = capPct>=85?'bad':capPct>=70?'warn':'ok';
+  const all = [worst,capLv].includes('bad')?'bad':[worst,capLv].includes('warn')?'warn':'ok';
+  $('#hd').className=all;
+  $('#overall').innerHTML={ok:'<span style="color:var(--ok)">✓ 一切正常</span>',warn:'<span style="color:var(--warn)">⚠ 有項目要留意</span>',bad:'<span style="color:var(--bad)">✗ 有項目出問題</span>'}[all];
+  $('#overallNote').textContent = all==='ok' ? '四項資料都是最新的，容量也很充裕。' :
+    '黃燈多半是休市或排程還沒跑到，隔天就會恢復；紅燈請點下面執行紀錄的「看紀錄」，把錯誤畫面截圖。';
+  // 容量
+  const P=H.parts||{}, rows=[['台股每日收盤（ETF 工具）','d'],['盤後篩選台每日資料','x'],['美股七巨頭','us'],['ETF 成分股','holdings']];
+  $('#cap').innerHTML=`
+    <div><b>repo 總大小（含歷史紀錄）：${repoKb!=null?kb(repoKb*1024):'—'}</b> ／ 上限約 1 GB（${capPct.toFixed(1)}%）</div>
+    <div class="bar"><div style="width:${Math.min(100,capPct).toFixed(1)}%;background:var(--${capLv})"></div></div>
+    <div class="muted">${capLv==='ok'?'還很充裕。':'快滿了：可以把舊的版本備份檔刪掉，或請我幫你把資料搬到獨立的 repo。'}　網站目前檔案合計 ${kb(H.tree_bytes)}。</div>
+    <table style="margin-top:10px"><thead><tr><th>資料</th><th class="r">檔案數</th><th class="r">大小</th><th>最新日期</th></tr></thead><tbody>
+    ${rows.map(([n,k])=>{const p=P[k]||{}; return `<tr><td>${n}</td><td class="r">${p.files||0}</td><td class="r">${kb(p.bytes)}</td><td>${p.last?String(p.last).slice(0,16).replace('T',' '):'—'}</td></tr>`;}).join('')}
+    </tbody></table>`;
+  // 執行紀錄
+  const ic=v=>v==='success'?'<span class="i-ok">✓</span>':v==='failure'?'<span class="i-bad">✗</span>':'<span class="i-skip">–</span>';
+  const who=r=>r.trigger==='workflow_dispatch'?'手動':({'3 23 * * 1-5':'排程 07:03','3 8 * * 1-5':'排程 16:03','3 10 * * 1-5':'排程 18:03','3 11 * * 1-5':'排程 19:03'}[r.sched]||'排程');
+  $('#runs').innerHTML=`<thead><tr><th>時間</th><th>觸發</th><th>美股</th><th>台股收盤</th><th>盤後篩選台</th><th>ETF 成分</th><th></th></tr></thead><tbody>${
+    (H.runs||[]).slice(0,30).map(r=>`<tr><td>${fmtT(r.t)}</td><td>${who(r)}</td><td>${ic(r.mag7)}</td><td>${ic(r.market)}</td><td>${ic(r.stockx)}</td><td>${ic(r.holdings)}</td><td>${r.url?`<a href="${r.url}" target="_blank" rel="noopener">看紀錄</a>`:''}</td></tr>`).join('')}</tbody>`;
+}
+$('#reload').onclick=load;
+load();
+</script>
+</body>
+</html>
