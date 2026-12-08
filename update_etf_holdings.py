@@ -70,7 +70,8 @@ def parse_holdings(page):
             continue
         ci, m = -1, None
         for i, td in enumerate(tds):
-            m = re.search(r'(\d{4,6}[A-Z]?)\.(TWO|TW)\b', td)
+            # 只認文字裡的「名稱(代號.TW)」；不看連結網址，免得把側欄熱門 ETF、期貨、海外股當成分股
+            m = re.search(r'\((\d{4,6}[A-Z]?)\.(TWO|TW)\)', strip_tags(td))
             if m:
                 ci = i
                 break
@@ -90,6 +91,8 @@ def parse_holdings(page):
         if w is None:
             continue
         name = re.sub(r'\(?\d{4,6}[A-Z]?\.TWO?\)?', '', strip_tags(tds[ci])).replace('*', '').strip() or code
+        if name == code:
+            continue
         seen.add(code)
         out.append([code, name, round(w, 2), mkt])
     m = re.search(r'資料日期[：:\s]*(\d{4}/\d{1,2}/\d{1,2})', page)
