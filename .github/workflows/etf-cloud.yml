@@ -2,10 +2,10 @@ name: ETF 成分強弱台 雲端資料
 
 on:
   schedule:
-    - cron: '7 1 * * 1-5'    # 台灣 09:07：成分股（MoneyDJ 前一晚更新）
-    - cron: '37 7 * * 1-5'   # 台灣 15:37：當天收盤價
-    - cron: '37 10 * * 1-5'  # 台灣 18:37：再補一次（櫃買有時比較晚）
-  workflow_dispatch:          # Actions 頁可以手動按 Run workflow
+    - cron: '3 23 * * 1-5'   # 台灣 07:03（週二～週六）：美股七巨頭（前一晚收盤）
+    - cron: '3 8 * * 1-5'    # 台灣 16:03（週一～週五）：台股收盤
+    - cron: '3 11 * * 1-5'   # 台灣 19:03（週一～週五）：全部 ETF 成分股
+  workflow_dispatch:          # Actions 頁手動按 Run workflow：三件事全部跑
 
 permissions:
   contents: write
@@ -17,19 +17,22 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 75       # 收盤價每次最多跑 40 分鐘，沒補完的下一次排程接著補
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: 全市場每日收盤＋加權指數
+      - name: 台股收盤＋加權指數
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 8 * * 1-5'
         run: python -u update_etf_market.py
         continue-on-error: true
       - name: 全部上市 ETF 的成分股
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 11 * * 1-5'
         run: python -u update_etf_holdings.py
         continue-on-error: true
       - name: 美股七巨頭（股價＋SEC 季報）
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 23 * * 1-5'
         run: python -u update_us_mag7.py
         continue-on-error: true
       - name: 有變動才存回 repo
