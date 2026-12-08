@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V11</title>
+<title>ETF 成分強弱台 V12</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -125,7 +125,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V11</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V12</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -140,6 +140,8 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
   <div class="row" style="margin-top:10px;gap:8px"><span class="muted">常見：</span><span id="chips" class="row" style="gap:8px"></span></div>
   <div class="chips-note">按鈕顏色＝最近一次分析的結論：<b style="color:#0f7a2a">綠＝偏空</b>、<b style="color:#c62828">紅＝偏多</b>、<b style="color:#c77700">橘＝過熱</b>、<b style="color:#6b7078">灰＝盤整</b>；顏色變淡＝不是今天分析的。點一下重新分析。</div>
   <div id="dataInfo" class="muted" style="margin-top:8px"></div>
+  <div id="cloudInfo" class="muted"></div>
+  <div id="scanInfo" class="muted"></div>
   <div class="muted" style="margin-top:2px"><span id="stInfo"></span> <a href="#" id="clearCache" style="color:#888">清除暫存</a></div>
   <div class="prog" id="prog"><div></div></div>
   <div id="log"></div>
@@ -224,7 +226,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 
 </main>
 <script>
-const VERSION = 'V11';
+const VERSION = 'V12';
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
   '0050':{date:'2026/12/04',h:'2330,台積電,59.57;2454,聯發科,6.12;2317,鴻海,2.94;2308,台達電,2.50;3711,日月光投控,2.07;1303,南亞,1.40;2383,台光電,1.40;2891,中信金,1.21;2881,富邦金,1.17;2303,聯電,1.15;3037,欣興,1.12;3017,奇鋐,0.99;2882,國泰金,0.99;2887,台新新光金,0.85;2345,智邦,0.85;2885,元大金,0.79;2382,廣達,0.77;2884,玉山金,0.69;2412,中華電,0.66;2327,國巨,0.65;2886,兆豐金,0.61;2890,永豐金,0.58;2357,華碩,0.58;3443,創意,0.58;3231,緯創,0.53;6669,緯穎,0.52;2360,致茂,0.51;2408,南亞科,0.50;2883,凱基金,0.50;3653,健策,0.48;2892,第一金,0.46;2301,光寶科,0.46;3008,大立光,0.45;2059,川湖,0.43;2880,華南金,0.42;6446,藥華藥,0.42;1216,統一,0.40;2344,華邦電,0.39;4958,臻鼎-KY,0.35;2368,金像電,0.33;3665,貿聯-KY,0.32;2395,研華,0.31;2603,長榮,0.31;5880,合庫金,0.30;2449,京元電子,0.25;7769,鴻勁,0.21;8046,南電,0.20;4904,遠傳,0.20;3045,台灣大,0.19;6505,台塑化,0.11'},
@@ -413,6 +415,41 @@ function parsePaste(txt){
   return out;
 }
 
+/* ---------- 雲端資料（GitHub 每天收盤後抓好放在 etfdata/，換電腦開也不用重抓） ---------- */
+const CLOUD_BASES = ['etfdata/', 'https://raw.githubusercontent.com/taitraAAH09-sudo/security/main/etfdata/'];
+let CLOUD = null, cloudTried = false;
+async function loadCloud(force){
+  if((CLOUD || cloudTried) && !force) return CLOUD;
+  cloudTried = true;
+  for(const base of CLOUD_BASES){
+    try{
+      const j = JSON.parse(await fetchWithTimeout(base + 'index.json?t=' + Date.now(), 12000));
+      if(j && j.rows && j.rows.length > 20){
+        CLOUD = {base, rows:j.rows, days:new Set(j.days||[]), updated:j.updated||''};
+        try{ const nm = JSON.parse(await fetchWithTimeout(base + 'names.json?t=' + Date.now(), 12000)); Object.assign(NAMES, nm); }catch(e){}
+        break;
+      }
+    }catch(e){}
+  }
+  if(CLOUD && (Date.now() - new Date(CLOUD.updated).getTime())/864e5 > 5) CLOUD.stale = true;
+  return CLOUD;
+}
+// 先把雲端有、本機沒有的交易日一次平行抓下來（同一個網站，很快）
+async function prefetchCloud(dates, onProg){
+  if(!CLOUD || CLOUD.stale) return 0;
+  const need = [];
+  for(const d of dates){ if(CLOUD.days.has(d) && !(await store.get('T:'+d))) need.push(d); }
+  if(!need.length) return 0;
+  let n = 0;
+  await pool(need, 8, async d=>{
+    const j = JSON.parse(await fetchWithTimeout(CLOUD.base + 'd/' + d + '.json', 15000));
+    if(j.T) await store.set('T:'+d, {px:j.T});
+    if(j.O) await store.set('O:'+d, {px:j.O});
+    n++;
+  }, (k,t)=> onProg && onProg(k/t*0.9, `雲端讀取 ${k}/${t} 天`));
+  return n;
+}
+
 /* ---------- 證交所：加權指數＋交易日（FMTQIK，一個月一次） ---------- */
 function monthsBack(n){
   const now = tpeNow(), out=[];
@@ -420,6 +457,11 @@ function monthsBack(n){
   return out;
 }
 async function getIndex(nMonths){
+  if(CLOUD && !CLOUD.stale){
+    const first = monthsBack(nMonths)[0]; const f = first.slice(0,4)+'-'+first.slice(4);
+    const rows = CLOUD.rows.filter(r=>r[0] >= f);
+    if(rows.length >= 20) return rows;
+  }
   const yms = monthsBack(nMonths), cur = yms[yms.length-1], rows = [];
   for(const ym of yms){
     let c = await store.get('F:'+ym);
@@ -513,12 +555,14 @@ function adjustSeries(c, chg){
 }
 
 /* 組出所需天數的資料 */
-async function loadMarket(needDays, codes, onProg){
+async function loadMarket(needDays, codes, onProg, quiet){
+  const say = (m,e)=>{ if(!quiet) log(m,e); };
   const nMonths = Math.ceil(needDays/19)+2;
   const idx = await getIndex(nMonths);
   if(idx.length < 25) throw new Error('證交所的加權指數抓不到，請稍後按「重新抓資料」');
   const days = idx.slice(-needDays);
   const dates = days.map(x=>x[0]);
+  await prefetchCloud(dates, onProg);
   const T = {}, O = {};
   // 先抓上市
   let done = 0; const total = dates.length;
@@ -537,7 +581,7 @@ async function loadMarket(needDays, codes, onProg){
     for(const d of dates){
       try{ O[d] = await getDay('O', d); f2 = O[d] ? 0 : f2+1; }catch(e){ O[d]=null; f2++; }
       done++; onProg(0.6+0.4*done/total, `櫃買每日收盤 ${done}/${total}（${otc.length} 檔上櫃）`);
-      if(f2>=4){ log(`櫃買中心連續抓不到，${otc.length} 檔上櫃股這次先略過`, true); break; }
+      if(f2>=4){ say(`櫃買中心連續抓不到，${otc.length} 檔上櫃股這次先略過`, true); break; }
     }
   }
   const series = {};
@@ -764,9 +808,41 @@ async function addHistory(R, A){
   const P = R.pos || {};
   const t = new Date(Date.now()+8*3600e3).toISOString();
   const rec = {t, day:t.slice(0,10), etf:R.etf, name:CUR.etfName||'', cls:A?A.cls:null, title:A?A.title:'', verdict:R.title, price:P.raw??null};
+  await saveHist(rec);
+}
+async function saveHist(rec){
   HIST = HIST.filter(h=>h.etf!==rec.etf);   // 每檔只留最新一次
   HIST.unshift(rec); HIST = HIST.slice(0,100);
   await store.set('HIST', HIST); renderChips();
+}
+function chipList(){ const list=[...POPULAR]; for(const h of HIST) if(!list.some(x=>x[0]===h.etf)) list.push([h.etf, h.name]); return list; }
+async function holdingsQuiet(etf){
+  const e = DATA && DATA.etfs && DATA.etfs[etf];
+  if(e && e.h && e.h.length) return e.h.map(([code,name,w,mkt])=>({code,name,w,mkt}));
+  const c = await store.get('H:'+etf); if(c && okHold(c.h)) return c.h;
+  if(BUILTIN[etf]) return BUILTIN[etf].h.split(';').map(x=>{ const [code,name,w]=x.split(','); return {code,name,w:+w,mkt:'TW'}; });
+  return null;
+}
+// 開頁就在背景把按鈕上的 ETF 全部分析一遍（用雲端資料，幾秒內完成），換電腦開也有顏色
+async function autoScan(){
+  if(!CLOUD || CLOUD.stale) return;
+  const upd = (CLOUD.updated||'').slice(0,16);
+  const todo = chipList().filter(([c])=>{ const h=lastOf(c); return !h || !h.cls || h.t.slice(0,16) < upd; });
+  const st = $('#scanInfo'); let k = 0;
+  for(const [c,n] of todo){
+    if(busy){ st.textContent=''; return; }
+    st.textContent = `☁ 背景更新按鈕顏色 ${++k}/${todo.length}（${c}）…`;
+    try{
+      const hs = await holdingsQuiet(c); if(!hs) continue;
+      const codes = [...new Set([c, ...hs.map(h=>h.code)])];
+      const M = await loadMarket(130, codes, ()=>{}, true);
+      const R = analyze(c, hs, hs.map(h=>M.series[h.code]||null), M.mktP, M.series[c]||null, 60);
+      const A = advise(R); const P = R.pos || {};
+      const t = new Date(Date.now()+8*3600e3).toISOString();
+      await saveHist({t, day:t.slice(0,10), etf:c, name:n||NAMES[c]||'', cls:A?A.cls:null, title:A?A.title:'', verdict:R.title, price:P.raw??null, auto:true});
+    }catch(e){ console.warn('autoScan', c, e); }
+  }
+  st.textContent = todo.length ? `☁ 按鈕顏色已用雲端 ${fmtTime(CLOUD.updated)} 的收盤資料更新` : `☁ 按鈕顏色是最新的（雲端 ${fmtTime(CLOUD.updated)}）`;
 }
 
 /* ---------- 版面 ---------- */
@@ -927,7 +1003,7 @@ async function run(etf, holdingsOverride, force){
     const needDays = neededDays();
     let holdings = holdingsOverride, meta = null, prices, mktP, etfP, cmp = {}, cmpName = {}, days;
 
-    await loadData(force);
+    await loadData(force); await loadCloud(force);
     {
       // 2) 證交所／櫃買直連
       holdings = holdings || await getHoldings(etf, force);
@@ -936,7 +1012,7 @@ async function run(etf, holdingsOverride, force){
       holdings = holdings.filter(h=>h.w>0);
       const codes = [...new Set([etf, ...holdings.map(h=>h.code), ...cmpSel])];
       const nm = await store.get('NM'); if(nm) Object.assign(NAMES, nm);
-      log(`成分股 ${holdings.length} 檔；從證交所抓近 ${needDays} 個交易日收盤（抓過的日子不會重抓）…`);
+      log(`成分股 ${holdings.length} 檔；讀近 ${needDays} 個交易日收盤（${CLOUD&&!CLOUD.stale?'雲端':'證交所直連'}，抓過的日子不會重抓）…`);
       const line = log('');
       const M = await loadMarket(needDays, codes, (p,msg)=>{ setProg(p); line.textContent = msg; });
       if(M.missingDays) log(`有 ${M.missingDays} 天證交所沒回應，那幾天會用前一天補`, true);
@@ -957,8 +1033,7 @@ async function run(etf, holdingsOverride, force){
 }
 
 function renderChips(){
-  const list = [...POPULAR];
-  for(const h of HIST) if(!list.some(x=>x[0]===h.etf)) list.push([h.etf, h.name]);   // 查過的其他 ETF 也排上來
+  const list = chipList();   // 查過的其他 ETF 也排上來
   const td = new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
   $('#chips').innerHTML = list.map(([c,n])=>{
     const h = lastOf(c), cur = CUR && CUR.etf===c;
@@ -968,7 +1043,16 @@ function renderChips(){
   }).join('');
 }
 renderChips();
-loadData(); storageInfo().then(loadHistory);
+(async()=>{
+  await storageInfo(); await loadHistory();
+  await loadData();
+  const C = await loadCloud();
+  $('#cloudInfo').innerHTML = C
+    ? (C.stale ? `<b style="color:#b3261e">⚠ 雲端收盤資料已經超過 5 天沒更新（${fmtTime(C.updated)}），改直接連證交所；請到 GitHub 的 Actions 頁看排程</b>`
+               : `☁ 雲端收盤資料：${C.days.size} 個交易日，更新到 ${fmtTime(C.updated)}——換電腦開也不用重抓`)
+    : '☁ 還沒讀到雲端收盤資料（etfdata/），目前每台電腦要自己從證交所抓。';
+  autoScan();
+})();
 $('#clearCache').onclick = async e=>{ e.preventDefault(); if(!confirm('清除這個工具存在本機的股價暫存？（不影響其他工具，下次分析會重新抓）')) return; const h = HIST; await store.clear(); await store.set('HIST', h); storageInfo(); log('已清除本機股價暫存（按鈕上的顏色紀錄保留）'); };
 $('#chips').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; $('#code').value=b.dataset.c; run(b.dataset.c); };
 $('#go').onclick = ()=>run($('#code').value);
