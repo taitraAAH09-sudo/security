@@ -29,6 +29,9 @@ jobs:
       - name: 全部上市 ETF 的成分股
         run: python -u update_etf_holdings.py
         continue-on-error: true
+      - name: 美股七巨頭（股價＋SEC 季報）
+        run: python -u update_us_mag7.py
+        continue-on-error: true
       - name: 有變動才存回 repo
         if: always()
         run: |
