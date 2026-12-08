@@ -4,8 +4,9 @@ on:
   schedule:
     - cron: '3 23 * * 1-5'   # 台灣 07:03（週二～週六）：美股七巨頭（前一晚收盤）
     - cron: '3 8 * * 1-5'    # 台灣 16:03（週一～週五）：台股收盤
+    - cron: '3 10 * * 1-5'   # 台灣 18:03（週一～週五）：盤後篩選台（法人買賣超＋完整行情）
     - cron: '3 11 * * 1-5'   # 台灣 19:03（週一～週五）：全部 ETF 成分股
-  workflow_dispatch:          # Actions 頁手動按 Run workflow：三件事全部跑
+  workflow_dispatch:          # Actions 頁手動按 Run workflow：全部一起跑
 
 permissions:
   contents: write
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,6 +31,10 @@ jobs:
       - name: 全部上市 ETF 的成分股
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 11 * * 1-5'
         run: python -u update_etf_holdings.py
+        continue-on-error: true
+      - name: 盤後篩選台（法人買賣超＋完整行情）
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 10 * * 1-5'
+        run: python -u update_stock_x.py
         continue-on-error: true
       - name: 美股七巨頭（股價＋SEC 季報）
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '3 23 * * 1-5'
