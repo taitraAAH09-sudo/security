@@ -42,16 +42,21 @@ def http(url, data=None, method=None, headers=None, timeout=25):
         return r.read().decode('utf-8', 'ignore')
 
 
+def fb_url(sub):
+    # 貼文 id 會有空白、中文、問號，要編碼，不然網址會壞掉寫不進去
+    return f"{FB}/{urllib.parse.quote(PATH)}/{urllib.parse.quote(sub, safe='/')}.json"
+
+
 def fb_get(sub):
     try:
-        return json.loads(http(f'{FB}/{PATH}/{sub}.json'))
+        return json.loads(http(fb_url(sub)))
     except Exception as e:
         log('Firebase 讀取失敗', sub, e)
         return None
 
 
 def fb_put(sub, val):
-    http(f'{FB}/{PATH}/{sub}.json', data=json.dumps(val, ensure_ascii=False).encode('utf-8'),
+    http(fb_url(sub), data=json.dumps(val, ensure_ascii=False).encode('utf-8'),
          method='PUT', headers={'Content-Type': 'application/json'})
 
 
@@ -424,6 +429,8 @@ def main():
 
     hits = failed = done = 0
     use_ai = bool(ai)
+    ai_note = '' if ai else '後台 /config 沒有 AI key'
+    first_err = ''
     for p in todo:
         if time.time() - T0 > RUN_LIMIT:
             log('時間到，剩下的下次再跑')
@@ -442,6 +449,7 @@ def main():
                             time.sleep(60)
                             continue
                         log('  AI 失敗，這則改用關鍵詞：', msg[:120])
+                        ai_note = ai_note or ('AI 失敗：' + msg[:160])
                         if '429' in msg or '403' in msg or '400' in msg:
                             use_ai = False   # 今天額度用完或 key 有問題，這次剩下的都改關鍵詞
                         break
@@ -458,6 +466,7 @@ def main():
             fb_put('seen/' + p['id'], p['ts'])
         except Exception as e:
             failed += 1
+            first_err = first_err or f"{p['id'][:40]}：{str(e)[:160]}"
             log('  判讀失敗', p['id'], e)
         done += 1
 
@@ -465,7 +474,8 @@ def main():
     last = now.strftime('%Y/%m/%d %H:%M')
     fb_put('lastRun', last + '（雲端自動）')
     fb_put('autoRun', {'at': int(time.time() * 1000), 'text': last, 'read': done, 'calls': hits, 'failed': failed,
-                       'mode': ('AI ' + ai.get('model', '')) if use_ai else '關鍵詞', 'sources': '、'.join(report)})
+                       'mode': ('AI ' + ai.get('model', '')) if use_ai else '關鍵詞', 'aiNote': ai_note, 'firstErr': first_err,
+                       'sources': '、'.join(report)})
     log(f'完成：看了 {done} 則，挑出 {hits} 個點名' + (f'，{failed} 則失敗' if failed else ''))
     # 抓不到川普也不算整個失敗（新聞可能有），兩邊都 0 才回報錯誤
     if not items:
