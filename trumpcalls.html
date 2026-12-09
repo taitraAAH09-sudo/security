@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V38</title>
+<title>點名台 V41</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V38</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V41</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -452,7 +452,23 @@ const MON_RE = `(?:${MONTHS})[a-z]*\\.?`;
 // 兩種日期寫法都吃：網頁版「September 23, 2026, 8:19 PM」與 RSS 版「Thu, 24 Sep 2026 01:51:54 +0000」
 const DATE_RE = new RegExp(
   `(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\\s+\\d{1,2}\\s+${MON_RE}\\s+\\d{4}\\s+\\d{1,2}:\\d{2}(?::\\d{2})?\\s*(?:[+-]\\d{4}|GMT|UTC)?)` +
+  `|(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM)\\s*[·‧•]\\s*${MON_RE}\\s+\\d{1,2},\\s+\\d{4})` +
   `|(?:${MON_RE}\\s+\\d{1,2},\\s+\\d{4},?\\s*(?:\\d{1,2}:\\d{2}\\s*(?:AM|PM))?)`, "g");
+
+// 美東冬令時是 UTC-5、夏令時才是 UTC-4。原本一律寫死 GMT-0400，11 月到 3 月的貼文
+// 會早一個小時，跨午夜的那幾則還會整個掉到前一天。夏令時＝3 月第 2 個週日 ～ 11 月第 1 個週日。
+function etZone(rawDate){
+  const d = new Date(rawDate + " GMT-0400");
+  if (isNaN(d)) return "GMT-0400";
+  const y = d.getUTCFullYear(), nth = (mo, n) => {
+    const first = new Date(Date.UTC(y, mo, 1)).getUTCDay();
+    return 1 + ((7 - first) % 7) + (n - 1) * 7;            // 該月第 n 個週日是幾號
+  };
+  const start = Date.UTC(y, 2, nth(2, 2), 7);              // 3 月第 2 個週日 02:00 ET
+  const end   = Date.UTC(y, 10, nth(10, 1), 6);            // 11 月第 1 個週日 02:00 ET
+  const t = d.getTime();
+  return (t >= start && t < end) ? "GMT-0400" : "GMT-0500";
+}
 
 function parseRSS(txt){
   const doc = new DOMParser().parseFromString(txt, "text/xml");
@@ -514,25 +530,46 @@ function parseLoose(raw){
   };
 
   DATE_RE.lastIndex = 0;
-  const marks = [];
+  const all = [];
   let m;
-  while ((m = DATE_RE.exec(text)) !== null) marks.push({ index: m.index, len: m[0].length, raw: m[0] });
+  while ((m = DATE_RE.exec(text)) !== null) all.push({ index: m.index, len: m[0].length, raw: m[0] });
+  // V40 真正的根因：只有「日期」沒有「時刻」的字串，是川普自己寫在句子裡的日期，
+  // 例如「He will be starting on January 1, 2027, as Press Secretary」。
+  // 以前把它當成下一則貼文的開頭：整篇被切成兩半，後半段還被貼上 2027/01/01，
+  // 再經過 GMT-0400 變成台灣的「01/01 下午12:00」。貼文戳記一定帶時刻，照這個切才對。
+  const marks = all.filter(x => /\d{1,2}:\d{2}/.test(x.raw));
   const out = [];
   for (let i = 0; i < marks.length; i++){
     const a = marks[i], b = marks[i+1];
     const chunk = cleanChunk(text.slice(a.index + a.len, b ? b.index : text.length));
     if (!chunk || chunk.length < 3) continue;
-    const rawDate = a.raw.replace(/\./g,"").trim();
+    let rawDate = a.raw.replace(/\./g,"").trim();
+    const flip = rawDate.match(/^(\d{1,2}:\d{2}\s*(?:AM|PM))\s*[·‧•]\s*(.+)$/i);
+    if (flip) rawDate = flip[2].trim() + " " + flip[1].trim();
+    // V39：貼文時間一定帶「8:19 PM」這種時刻。只有日期沒有時刻的，是頁面上的篩選器、
+    // 頁尾之類的字，不是貼文時間——以前照單全收，加上 GMT-0400 變成美東午夜，
+    // 在台灣就顯示成「01/01 下午12:00」。現在標成時間不明，改用前後文的時間排序。
+    const hasTime = /\d{1,2}:\d{2}/.test(rawDate);
     let d = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),/.test(rawDate)
       ? new Date(rawDate)                                   // RSS 版自帶時區
-      : new Date(rawDate + " GMT-0400");                    // 網頁版是美東時間
+      : new Date(rawDate + " " + etZone(rawDate));          // 網頁版是美東時間（冬令 -0500、夏令 -0400）
     if (isNaN(d)) d = new Date(rawDate);
+    const good = hasTime && !isNaN(d);
     const hit = idByDate[a.raw.trim()];
     const seqId = idNear(a.index);
     const sid = hit ? hit.id : seqId;
     out.push({ id: safeKey(sid ? "ts" + sid : a.raw + "-" + chunk.slice(0,40)),
       link: hit ? hit.link : (sid ? "https://www.trumpstruth.org/statuses/" + sid : ""),
-      text: chunk.slice(0, 4000), ts: isNaN(d) ? Date.now() : d.getTime() });
+      text: chunk.slice(0, 4000), ts: good ? d.getTime() : null, noTime: !good });
+  }
+  // 時間不明的，借前後最近一則有時間的來排；借不到才用現在時間
+  for (let i = 0; i < out.length; i++){
+    if (out[i].ts != null) continue;
+    let near = null;
+    for (let k = i-1; k >= 0; k--) if (!out[k].noTime && out[k].ts != null){ near = out[k].ts; break; }
+    if (near == null) for (let k = i+1; k < out.length; k++) if (!out[k].noTime && out[k].ts != null){ near = out[k].ts; break; }
+    out[i].ts = near != null ? near : Date.now();
+    out[i].noDate = true;      // 時間不可靠，就別讓「抓最近 N 天」把它濾掉
   }
   return out;
 }
@@ -637,6 +674,7 @@ async function fetchPosts(signal){
     { label:"RSS allorigins(JSON)", url:FEED, via:"allorigins2" }
   ].filter(x => CONFIG.proxy === "auto" || x.via === CONFIG.proxy);
   const errs = [];
+  let weak = null;
   for (const step of plan){
     try{
       setStatus(`抓取中…${step.label}`);
@@ -653,8 +691,18 @@ async function fetchPosts(signal){
       if (!posts.length) posts = goodBatch(parseBySignoff(body));
       if (!posts.length && body.includes("realDonaldTrump")) posts = goodBatch(parseByHandle(body));
       if (!posts.length) posts = goodBatch(parseByParagraph(body));
-      if (posts.length) return { posts: posts.map(p => ({ ...p, person:"川普", note:"本人發文",
-        link: p.link || FEED_HTML })), via: step.label };
+      if (posts.length){
+        const ready = { posts: posts.map(p => ({ ...p, person:"川普", note:"本人發文",
+          link: p.link || FEED_HTML })), via: step.label };
+        // 這個管道（目前只有 jina 活著）會把貼文時間洗掉，拿到的內容是對的、時間卻無從得知。
+        // 先收著當備胎，把其他管道試完；真的沒有別的來源，才用它並標明時間不是發文時間。
+        const dated = posts.filter(p => !p.noDate && !p.noTime).length;
+        if (dated >= Math.ceil(posts.length / 2)) return ready;
+        if (!weak) weak = { posts: ready.posts.map(p => ({ ...p, noTime:true })),
+                            via: step.label + "（這個來源沒有附發文時間）" };
+        errs.push(`${step.label} → 抓到內容但沒有發文時間，先試下一個管道`);
+        continue;
+      }
       const sample = toText(body).replace(/\s+/g," ").trim();
       SAMPLES.push({ label: step.label, text: sample });
       errs.push(`${step.label} → 解析不出貼文`);
@@ -663,6 +711,7 @@ async function fetchPosts(signal){
       errs.push(`${step.label} → ${e.message}`);
     }
   }
+  if (weak) return weak;        // 其他管道都不通，用備胎，但時間會標成不確定
   // 程式切不開，但確實抓到內容 → 交給 AI 切割
   const best = SAMPLES.filter(x => x.text.length > 500).sort((a,b) => b.text.length - a.text.length)[0];
   if (best && AI.key){
@@ -674,6 +723,64 @@ async function fetchPosts(signal){
   }
   const shown = SAMPLES.slice(0, 2).map(x => `【${x.label}】${x.text.slice(0, 260)}`).join("\n\n");
   throw new Error("都抓不到。" + errs.join("；") + (shown ? `\n\n抓回來的內容開頭：\n${shown}` : ""));
+}
+
+/* ---------- V41：正式的抓法，時間不再用猜的 ----------
+   存檔站的 RSS 一次就給 100 則的「編號＋精確發文時間」（Wed, 09 Dec 2026 00:48:46 +0000），
+   單篇頁再給全文。時間是來源自己標的，不是從頁面文字推出來的，所以不會再出現 01/01 那種鬼日期。
+   只抓「還沒判讀過」的那幾則，所以每天通常只有十幾次請求。 */
+async function parallel(items, n, fn){
+  let i = 0;
+  await Promise.all(Array.from({length: Math.min(n, items.length)}, async () => {
+    while (i < items.length) await fn(items[i++]);
+  }));
+}
+async function fetchArchive(signal, want){
+  setStatus("讀取存檔站 RSS（拿每則的編號與發文時間）…");
+  const res = await fetch(PROXIES.jina(FEED), { signal });
+  if (!res.ok) throw new Error("RSS HTTP " + res.status);
+  const raw = await res.text();
+  const re = /\/statuses\/(\d+)\)[\s\S]{0,240}?((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+\d{1,2}\s+\w{3,9}\s+\d{4}\s+\d{2}:\d{2}:\d{2}\s*[+-]\d{4})/g;
+  const list = [], got = new Set(); let m;
+  while ((m = re.exec(raw)) !== null){
+    if (got.has(m[1])) continue; got.add(m[1]);
+    const d = new Date(m[2]);
+    if (!isNaN(d)) list.push({ sid: m[1], ts: d.getTime() });
+  }
+  if (!list.length) throw new Error("RSS 裡找不到編號與時間");
+  const fresh = list.filter(x => !SEEN[safeKey("ts" + x.sid)]).slice(0, want || 20);
+  if (!fresh.length) return { posts: [], via: `存檔站 RSS（${list.length} 則都判讀過了）`, clean: true };
+  const out = []; let done = 0, fail = 0;
+  await parallel(fresh, 2, async x => {               // jina 有速率限制，兩條併行就好
+    setStatus(`讀取貼文全文 ${++done} / ${fresh.length}…`);
+    try{
+      const r = await fetch(PROXIES.jina("https://www.trumpstruth.org/statuses/" + x.sid), { signal });
+      if (!r.ok){ fail++; return; }
+      const t = await r.text();
+      const i = t.indexOf("Markdown Content:");
+      let body = i < 0 ? t : t.slice(i + 17);
+      // 切掉站台的頁首，從貼文本體開始；jina 的輸出時好時壞，所以備三個錨點
+      const head = body.match(/@realDonaldTrump\s*·[^\n]*?(?:AM|PM)/)
+                || body.match(/@realDonaldTrump/)
+                || body.match(/#{1,6}\s*Truth Details/);
+      if (head) body = body.slice(head.index + head[0].length);
+      body = cleanChunk(body
+        .replace(/#{1,6}\s*Truth Details/g, " ")
+        .replace(/←\s*Back to search results/g, " ")
+        .replace(/Our site archives all of Donald Trump[^.]*\./g, " ")   // 站台自我介紹，每頁都有
+        .replace(/^[\s*_-]+/, " "));
+      // 殘留的頁首碎片：斷掉的 markdown 連結、標題、以及頁面上那行日期
+      body = body.replace(/^\s*\]\([^)]*\)?/, " ")
+                 .replace(/^[\s·]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},\s+\d{4},\s*\d{1,2}:\d{2}\s*(?:AM|PM)/i, " ")
+                 .replace(/^[\s#*_-]+/, "").trim();
+      if (body.length < 10){ fail++; return; }
+      out.push({ id: safeKey("ts" + x.sid), link: "https://www.trumpstruth.org/statuses/" + x.sid,
+        text: body.slice(0, 4000), ts: x.ts, person: "川普", note: "本人發文" });
+    }catch(e){ if (e.name === "AbortError") throw e; fail++; }
+  });
+  if (!out.length) throw new Error(`${fresh.length} 則全文都讀不到`);
+  out.sort((a, b) => b.ts - a.ts);
+  return { posts: out, via: `存檔站 RSS＋單篇全文（${out.length} 則${fail?`，${fail} 則讀不到`:""}）`, clean: true };
 }
 
 /* ---------- 免費翻譯（不需要 key） ---------- */
@@ -993,7 +1100,7 @@ function localAnalyze(p){
       if (!hit) continue;
       if (used.has(t.name)) break;
       used.add(t.name);
-      made.push({ id: safeKey(p.id + "-" + t.name), postId:p.id, ts:p.ts, link:p.link,
+      made.push({ id: safeKey(p.id + "-" + t.name), postId:p.id, ts:p.ts, noTime:!!p.noTime, link:p.link,
         person: p.person || "川普", note: p.note || "", outlet: p.outlet || "",
         target: t.name, targetEn: kw, kind:"", stance: stanceOf(hit, p.text),
         quote: hit.slice(0,280), zh:"", why:"", theme: t.name, related:[], local:true,
@@ -1141,7 +1248,7 @@ async function analyzePost(p, signal){
   const made = [];
   arr.forEach((c, i) => {
     const target = String(c.target||"").trim(); if (!target) return;
-    made.push({ id: safeKey(p.id + "-" + i), postId:p.id, ts:p.ts, link:p.link,
+    made.push({ id: safeKey(p.id + "-" + i), postId:p.id, ts:p.ts, noTime:!!(p.noTime||p.noDate), link:p.link,
       person: p.person || "川普", note: p.note || "", outlet: p.outlet || "", target,
       targetEn:String(c.targetEn||"").trim(), kind:String(c.kind||"").trim(),
       stance:["bull","bear","neutral"].includes(c.stance)?c.stance:"neutral",
@@ -1162,9 +1269,18 @@ $("#update").onclick = async () => {
   $("#update").disabled = true; $("#stop").hidden = false;
   const prog = $("#prog"); prog.hidden = true; prog.value = 0;
   try{
-    let items = [], via = "";
-    try{ const r = await fetchPosts(CTL.signal); items = r.posts; via = r.via; }
-    catch(e){ if (e.name === "AbortError") throw e; setStatus(e.message, true); }
+    let items = [], via = "", ok = false;
+    try{
+      const r = await fetchArchive(CTL.signal, (CONFIG.quota["川普"] || 15) + 5);
+      items = r.posts; via = r.via; ok = true;
+    }catch(e){
+      if (e.name === "AbortError") throw e;
+      setStatus(`正式管道讀不到（${e.message}），改用舊的頁面剖析…`);
+    }
+    if (!ok){
+      try{ const r = await fetchPosts(CTL.signal); items = r.posts; via = r.via; }
+      catch(e){ if (e.name === "AbortError") throw e; setStatus(e.message, true); }
+    }
     const perSource = [];
     if (items.length) perSource.push(`川普 ${items.length} 則`);
     for (const src of SOURCES.filter(x => x.kind === "trades")){
@@ -1416,9 +1532,18 @@ function render(){
       hot.map(([t,n])=>`<span class="tag neutral">${esc(t)} ×${n}</span>`).join("")}</div></div>
   </div>` : "";
 
+  // 美東午夜整點（UTC 04:00:00.000）＝只有日期沒有時刻被硬湊出來的，真貼文不會剛好落在這一刻。
+  // 這樣連已經存進 Firebase 的舊卡片也會被標出來，不用等重抓。
+  const midnightET = ts => { const d = new Date(ts);
+    return d.getUTCHours() === 4 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0; };
   const cardHTML = c => {
     const d = new Date(c.ts);
-    const when = isNaN(d) ? "" : d.toLocaleString("zh-TW", { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit" });
+    const bad = !isNaN(d) && (c.noTime || midnightET(c.ts));
+    const old = !isNaN(d) && (Date.now() - c.ts) > 30*86400000;
+    const when = isNaN(d) ? ""
+      : (old ? d.getFullYear() + "/" : "")
+        + d.toLocaleString("zh-TW", { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit" })
+        + (bad ? "　⚠ 原文沒有時間，這個時間不準" : "");
     return `<article class="call ${c.stance}">
       <div class="top">
         <span class="target">${esc(c.target)}</span>
