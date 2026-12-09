@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V27</title>
+<title>ETF 成分強弱台 V29</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -145,13 +145,18 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 @media(max-width:860px){.grid2{grid-template-columns:1fr}}
 .banner{background:#fff6e0;border:1px solid #f2c46b;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:13px}
 .newtag{font-size:11px;background:#fca311;color:#14213d;border-radius:4px;padding:0 4px;margin-left:4px;font-weight:700}
+/* 更新時間那行：原本 13px 灰字＋11px 淺灰，螢幕上根本看不清楚，放大加深 */
+.stamp{font-size:16px;color:var(--text);line-height:1.4}
+.stamp b{font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.stampnote{font-size:12.5px;color:#6b7078;line-height:1.4}
+.stampsrc{font-size:12px;color:#8a8f98;font-weight:400}
 .cmp button{padding:3px 9px;font-size:12px;border-radius:12px}
 .cmp button.on{color:#fff}
 </style>
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V27</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V29</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -167,8 +172,8 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
     <button id="refresh" title="重新抓今天的成分與最新收盤">重新抓資料</button>
     <button id="scanAll" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d" title="把下面所有 ETF 一次更新完，按鈕全部上色">⚡ 一鍵更新全部</button>
     <span style="display:inline-flex;flex-direction:column;line-height:1.35">
-      <span id="lastScan" class="muted" style="font-size:13px"></span>
-      <span class="muted" style="font-size:11px;color:#999">※ 雲端每天下午 4 點抓當天收盤、晚上 7 點更新 ETF 成分；之前按會是前一天的</span>
+      <span id="lastScan" class="stamp"></span>
+      <span class="stampnote">※ 雲端每天下午 4 點抓當天收盤、晚上 7 點更新 ETF 成分；之前按會是前一天的</span>
     </span>
   </div>
   <div class="row" style="margin-top:10px;gap:8px"><span class="muted">常見：</span><span id="chips" class="row" style="gap:8px"></span></div>
@@ -272,8 +277,8 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
         <div class="row" style="margin-top:8px;gap:10px">
           <button id="usRefresh" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d">⚡ 更新全部</button>
           <span style="display:inline-flex;flex-direction:column;line-height:1.35">
-            <span id="usLast" class="muted" style="font-size:13px"></span>
-            <span class="muted" style="font-size:11px;color:#999">※ 美股約台灣清晨 5 點收盤，雲端每天早上 7 點抓前一晚的收盤</span>
+            <span id="usLast" class="stamp"></span>
+            <span class="stampnote">※ 美股約台灣清晨 5 點收盤，雲端每天早上 7 點抓前一晚的收盤</span>
           </span>
         </div>
         <div class="muted" id="usInfo" style="margin-top:6px">讀取中…</div></div>
@@ -312,7 +317,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V27';
+const VERSION = 'V29';
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
   '0050':{date:'2026/12/04',h:'2330,台積電,59.57;2454,聯發科,6.12;2317,鴻海,2.94;2308,台達電,2.50;3711,日月光投控,2.07;1303,南亞,1.40;2383,台光電,1.40;2891,中信金,1.21;2881,富邦金,1.17;2303,聯電,1.15;3037,欣興,1.12;3017,奇鋐,0.99;2882,國泰金,0.99;2887,台新新光金,0.85;2345,智邦,0.85;2885,元大金,0.79;2382,廣達,0.77;2884,玉山金,0.69;2412,中華電,0.66;2327,國巨,0.65;2886,兆豐金,0.61;2890,永豐金,0.58;2357,華碩,0.58;3443,創意,0.58;3231,緯創,0.53;6669,緯穎,0.52;2360,致茂,0.51;2408,南亞科,0.50;2883,凱基金,0.50;3653,健策,0.48;2892,第一金,0.46;2301,光寶科,0.46;3008,大立光,0.45;2059,川湖,0.43;2880,華南金,0.42;6446,藥華藥,0.42;1216,統一,0.40;2344,華邦電,0.39;4958,臻鼎-KY,0.35;2368,金像電,0.33;3665,貿聯-KY,0.32;2395,研華,0.31;2603,長榮,0.31;5880,合庫金,0.30;2449,京元電子,0.25;7769,鴻勁,0.21;8046,南電,0.20;4904,遠傳,0.20;3045,台灣大,0.19;6505,台塑化,0.11'},
@@ -937,9 +942,32 @@ async function holdingsQuiet(etf){
 }
 // 開頁就在背景把按鈕上的 ETF 全部分析一遍（用雲端資料，幾秒內完成），換電腦開也有顏色
 let scanning = false, lastDataDay = '';
+// V29：手上最新的收盤資料是哪一天。不靠「有沒有按過更新」，直接問本機與雲端，
+// 所以換一台電腦、沒按過更新，也看得出資料新不新。
+async function newestDay(){
+  let local = '', cloud = '', done = '';
+  try{
+    const ks = await store.keys();
+    const d = ks.filter(k => /^T:\d{4}-/.test(k)).map(k => k.slice(2)).sort();
+    if(d.length) local = d[d.length - 1];
+  }catch(e){}
+  if(CLOUD && CLOUD.rows && CLOUD.rows.length) cloud = CLOUD.rows[CLOUD.rows.length - 1][0];
+  if(HIST && HIST.length) done = HIST.map(h => h.day).filter(Boolean).sort().pop() || '';
+  return { local, cloud, done, newest: [local, cloud].filter(Boolean).sort().pop() || '' };
+}
+const mmdd = d => d ? d.slice(5).replace('-', '/') : '—';
 async function showLastScan(){
   const L = await store.get('LASTSCAN');
-  $('#lastScan').innerHTML = L ? `上次更新：<b>${L.t.slice(5,16).replace('T',' ').replace('-','/')}</b>｜收盤資料到 <b>${(L.day||'—').slice(5).replace('-','/')}</b>` : '還沒更新過';
+  const n = await newestDay();
+  const parts = [];
+  if(n.newest){
+    const src = (n.cloud && n.cloud >= (n.local || '')) ? '雲端' : '本機';
+    parts.push(`📅 最新收盤資料 <b>${mmdd(n.newest)}</b><span class="stampsrc">（${src}）</span>`);
+  }
+  if(L) parts.push(`上次更新 <b>${L.t.slice(5,16).replace('T',' ').replace('-','/')}</b>`);
+  else if(n.done) parts.push(`按鈕顏色是 <b>${mmdd(n.done)}</b> 分析的（這台還沒按過「一鍵更新全部」）`);
+  else parts.push('這台還沒更新過');
+  $('#lastScan').innerHTML = parts.join('　｜　');
 }
 async function autoScan(manual){
   if(scanning) return;
@@ -967,7 +995,8 @@ async function autoScan(manual){
   }
   scanning = false; $('#scanAll').disabled = false;
   hideBusy();
-  if(todo.length){ await store.set('LASTSCAN', {t:new Date(Date.now()+8*3600e3).toISOString(), day:lastDataDay}); showLastScan(); }
+  if(todo.length){ await store.set('LASTSCAN', {t:new Date(Date.now()+8*3600e3).toISOString(), day:lastDataDay}); }
+  showLastScan();
   if(manual){ const tm = new Date(Date.now()+8*3600e3).toISOString().slice(11,16); st.textContent = `⚡ ${todo.length} 檔已全部更新完（${tm}），按鈕顏色就是結論；點任何一顆看細節`; return; }
   st.textContent = todo.length ? `☁ 按鈕顏色已用雲端 ${fmtTime(CLOUD.updated)} 的收盤資料更新` : `☁ 按鈕顏色是最新的（雲端 ${fmtTime(CLOUD.updated)}）`;
 }
@@ -1155,7 +1184,7 @@ async function run(etf, holdingsOverride, force){
     CUR = {etf, override:holdingsOverride, holdings, prices, mktP, etfP, meta, cmp, cmpName, days,
            etfName: (meta&&meta.name) || NAMES[etf] || (POPULAR.find(p=>p[0]===etf)||[])[1] || ''};
     renderCmpBtns(); renderRangeBtns(); renderChips();
-    doAnalyze();
+    doAnalyze(); showLastScan();
     log('完成');
     setTimeout(()=>{ if(!logEl.querySelector('.err')) logEl.innerHTML=''; }, 1500);
   }catch(e){ log(e.message, true); console.error(e); }
@@ -1181,7 +1210,9 @@ async function renderUS(force){
   showBusy(force ? '更新中' : '讀取中'); busyMsg(force ? '重新讀取雲端最新的美股資料…' : '讀取美股七巨頭資料…');
   try{
     const U = await loadUS(force);
-    $('#usLast').innerHTML = U ? `雲端更新：<b>${fmtTime(U.updated)}</b>｜美股收盤到 <b>${U.dates[U.dates.length-1].slice(5).replace('-','/')}</b>` : '雲端還沒有美股資料';
+    $('#usLast').innerHTML = U
+      ? `📅 最新收盤資料 <b>${U.dates[U.dates.length-1].slice(5).replace('-','/')}</b><span class="stampsrc">（美股）</span>　｜　雲端更新 <b>${fmtTime(U.updated)}</b>`
+      : '雲端還沒有美股資料';
     $('#usRange').innerHTML = RANGES.map(([n,t])=>`<button class="sm ${n===usDays?'on':''}" data-n="${n}">${t}</button>`).join('');
     $('#usBench').innerHTML = BENCH.map(([k,t])=>`<button class="sm ${k===usBench?'on':''}" data-k="${k}">${t}</button>`).join('');
     const others = [...document.querySelectorAll('#usSec > .card')].slice(1);
@@ -1335,6 +1366,7 @@ renderChips();
                : `☁ 雲端收盤資料：${C.days.size} 個交易日，更新到 ${fmtTime(C.updated)}——換電腦開也不用重抓`)
     : '☁ 還沒讀到雲端收盤資料（etfdata/），目前每台電腦要自己從證交所抓。';
   refreshStatus();
+  showLastScan();        // 雲端讀完才知道雲端最新到哪天，重畫一次
   autoScan();
 })();
 $('#clearCache').onclick = async e=>{ e.preventDefault(); if(!confirm('清除這個工具存在本機的股價暫存？（不影響其他工具，下次分析會重新抓）')) return; const h = HIST; await store.clear(); await store.set('HIST', h); storageInfo(); log('已清除本機股價暫存（按鈕上的顏色紀錄保留）'); };
