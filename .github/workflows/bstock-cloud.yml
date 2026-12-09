@@ -1,0 +1,37 @@
+name: 攤位圖選股台 雲端資料
+
+# 這支只把 etfdata/x/ 的行情與法人轉格式送進 Firebase，完全不改 repo 的任何檔案。
+# 所以不需要 push，也不會跟別的工作流程搶著 commit。
+on:
+  schedule:
+    # 台灣 18:30（週一～週五）。比「ETF 成分強弱台 雲端資料」的 18:03 晚半小時，
+    # 等它把 etfdata/x/ 的今天推上來之後才動。cron 寫的是 UTC，10:30 UTC = 18:30 台北。
+    - cron: '30 10 * * 1-5'
+  # 保險絲：GitHub 的排程常常延遲（今天就看到延後 10 小時以上）。萬一 18:03 那支
+  # 被拖到 18:30 之後才跑完，上面的排程會抓到舊資料；這條會在它跑完時補一次。
+  # 這支是增量上傳，重複跑只會重傳最近 3 天，幾乎不花時間。不想要的話刪掉這 3 行即可。
+  workflow_run:
+    workflows: ["ETF 成分強弱台 雲端資料"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read          # 只讀，不寫 repo
+
+concurrency:
+  group: bstock-cloud
+  cancel-in-progress: false
+
+jobs:
+  push-firebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 把行情與法人送進 Firebase
+        env:
+          BSTOCK_FB_SECRET: ${{ secrets.BSTOCK_FB_SECRET }}
+        run: python -u update_bstock_cloud.py
