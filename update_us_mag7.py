@@ -6,7 +6,7 @@ ETF 成分強弱台：美股七巨頭資料（給 GitHub Actions 跑）
   第四季公司通常不單獨公布，用「全年 − 前三季」推算
 輸出 etfdata/us/mag7.json（約 100KB，每天覆寫）。只用 Python 內建模組。
 """
-import json, os, sys, time, csv, io
+import json, os, sys, time, csv, io, gzip, zlib
 import urllib.request, urllib.parse
 from datetime import datetime, date, timezone, timedelta
 
@@ -24,30 +24,49 @@ IDX = [('SPX', 'S&P 500', '^GSPC', '^spx'), ('NDX', '那斯達克綜合', '^IXIC
 UA_WEB = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'}
 # SEC 規定 User-Agent 要寫「名稱 聯絡信箱」；可在 repo 的 Settings → Secrets → Actions 設 SEC_UA 換成自己的
 UA_SEC = {'User-Agent': os.environ.get('SEC_UA') or 'TAITRA ETF Desk taitraaah09-sudo@users.noreply.github.com',
-          'Accept-Encoding': 'identity', 'Accept': 'application/json'}
-UA_SEC2 = {**UA_WEB, 'Accept-Encoding': 'identity', 'Accept': 'application/json'}   # 第一種被擋時改用
+          'Accept-Encoding': 'gzip', 'Accept': 'application/json'}
+UA_SEC2 = {**UA_WEB, 'Accept-Encoding': 'gzip', 'Accept': 'application/json'}   # 第一種被擋時改用
 
 
-def get(url, headers, tries=2):
+def get(url, headers, tries=2, timeout=60):
+    '''SEC 的 companyfacts 原始檔有十幾 MB，所以逾時要夠長，而且要讓它壓縮傳輸。
+       urllib 不會自動解壓，收到 gzip 要自己解。'''
     last = None
     for _ in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as r:
-                return r.read().decode('utf-8', 'ignore')
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
+                raw = r.read()
+                enc = (r.headers.get('Content-Encoding') or '').lower()
+            if enc == 'gzip':
+                raw = gzip.decompress(raw)
+            elif enc == 'deflate':
+                try:
+                    raw = zlib.decompress(raw)
+                except zlib.error:
+                    raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+            return raw.decode('utf-8', 'ignore')
         except Exception as e:  # noqa
             last = e
+            code = getattr(e, 'code', None)
+            print(f'    取得失敗{f"（HTTP {code}）" if code else ""}：{type(e).__name__} {e}', flush=True)
             time.sleep(3)
     raise last
 
 
 def get_sec(url):
     '''SEC：先用正式的 User-Agent，被擋（403）再換瀏覽器的試一次'''
+    short = url.split('/')[-1]
     try:
-        return get(url, UA_SEC)
+        t = get(url, UA_SEC)
+        print(f'  SEC {short} 取得 {len(t)/1024:.0f} KB', flush=True)
+        return t
     except Exception as e:  # noqa
-        print(f'  SEC 第一次失敗（{e}），換一種方式再試', flush=True)
+        code = getattr(e, 'code', None)
+        print(f'  SEC {short} 第一次失敗{f"（HTTP {code}）" if code else ""}：{type(e).__name__} {e}；換瀏覽器 UA 再試', flush=True)
         time.sleep(5)
-        return get(url, UA_SEC2)
+        t = get(url, UA_SEC2)
+        print(f'  SEC {short} 第二次取得 {len(t)/1024:.0f} KB', flush=True)
+        return t
 
 
 NQ_HDR = {**UA_WEB, 'Accept': 'application/json, text/plain, */*', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/'}
@@ -303,6 +322,12 @@ def main():
         earn[code] = e
         print(f'{code} 上次公布 {e.get("last")}，下次 {e.get("next")}（{e.get("src")}）', flush=True)
         time.sleep(0.5)
+
+    ok_fin = sum(1 for v in fin.values() if v)
+    ok_earn = sum(1 for v in earn.values() if v.get('last') or v.get('next'))
+    print(f'小結：季報 {ok_fin}/{len(COS)} 家有資料、財報日 {ok_earn}/{len(COS)} 家有資料', flush=True)
+    if ok_fin == 0:
+        print('::warning::七家季報全部是空的，網頁上「季報」那兩塊會是空白。看上面每一家的失敗原因。', flush=True)
 
     data = {'updated': datetime.now(TPE).isoformat(timespec='minutes'), 'names': names,
             'cos': [c for c, _, _ in COS], 'idx': [c for c, *_ in IDX], 'dates': dates, 'px': px, 'fin': fin, 'earn': earn}
