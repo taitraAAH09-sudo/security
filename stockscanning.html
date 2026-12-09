@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V291</title>
+<title>盤後篩選台 V293</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -232,6 +232,14 @@ a{color:var(--amber)}
   .calsum{gap:8px}.calsum .sc{min-width:104px;padding:8px 10px}
 }
 .calwk{text-align:center;font-size:11px;color:var(--dim);font-weight:700;padding:2px 0}
+.homeboard{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:12px 14px;margin-bottom:12px}
+.homeboard .hbhd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.homeboard .hbhd b{font-size:15px}
+.homeboard .hbhd #hbMon{font-size:12px;color:var(--dim)}
+.homeboard .hbmore{margin-left:auto;background:none;border:1px solid var(--line-2);color:var(--brass-lit);
+  border-radius:7px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer}
+.homeboard .hbmore:hover{border-color:var(--amber)}
+.homeboard .calwrap{margin-top:10px}
 .calcell{position:relative;min-height:64px;border:1px solid var(--line);border-radius:6px;padding:3px 5px;background:var(--panel2);display:flex;flex-direction:column;gap:1px}
 .calcell .cvs,.calcell .cns{display:none}
 .calcell.nonew{border-style:dashed;opacity:.85}
@@ -837,7 +845,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V291</span>
+    <h1>盤後篩選台</h1><span class="ver">V293</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -914,6 +922,7 @@ tbody tr{cursor:pointer}
     <div class="bar"><i id="pbar"></i></div>
     <div class="log" id="log">尚未抓過資料。</div>
     <div class="note" id="costNote"></div>
+    <div class="note" id="autoNote"></div>
   </div>
 
   <div class="blk fold" id="condBlk">
@@ -992,6 +1001,12 @@ tbody tr{cursor:pointer}
  <div class="mgrid">
   <div class="mleft">
   <div id="warnBox"></div>
+  <div class="homeboard" id="homeBoard" style="display:none">
+    <div class="hbhd"><b>📊 追蹤成績</b><span id="hbMon"></span>
+      <button class="hbmore" id="hbMore">看完整追蹤成績 ›</button></div>
+    <div class="testsum" id="hbSum"></div>
+    <div id="hbCal"></div>
+  </div>
   <div class="cbig" id="cbig"><div class="ihint drop-hint" style="padding:44px 0;text-align:center">點上面表格任一列（或拖進來 / 右邊輸入代號），這裡就會畫出 K 線與成交量。</div></div>
   <div class="perf fold2" id="perf" style="display:none">
     <h3>近 30 交易日表現 · 前 50 檔<i class="foldi2">▾</i></h3><div class="foldbody" id="perfBody"></div>
@@ -1301,6 +1316,7 @@ async function cloudGet(url){
 }
 // V291：一律用台灣時間判斷（人在伊斯坦堡也一樣）
 const CX_AUTO_H=18, CX_FALLBACK_MIN=19*60+30;   // 18:00 後開始等雲端；19:30 雲端還沒有今天才退回直連
+const CX_CLOUD_H=18, CX_CLOUD_M=3;              // 雲端排程實際跑的時間（台北），顯示用
 const tpeNow=()=>new Date(Date.now()+8*3600e3);
 const tpeToday=()=>{ const t=tpeNow(); return t.getUTCFullYear()+String(t.getUTCMonth()+1).padStart(2,'0')+String(t.getUTCDate()).padStart(2,'0'); };
 const tpeMin=()=>{ const t=tpeNow(); return t.getUTCHours()*60+t.getUTCMinutes(); };
@@ -2974,6 +2990,23 @@ function cxTodayNote(){
     return `<span style="${st};background:#2a2f3a;color:#c9d1d9">今日資料 18:00 後自動更新</span>`;
   }catch(e){ return ''; }
 }
+// 左上角的那行：雲端每天幾點更新、下一次還有多久。看一眼就知道還要不要等。
+function cxAutoLine(){
+  const hm=`${String(CX_CLOUD_H).padStart(2,'0')}:${String(CX_CLOUD_M).padStart(2,'0')}`;
+  const base=`☁ 雲端每天 ${hm} 自動更新（週一～五收盤後）。`;
+  const t=tpeNow(), w=t.getUTCDay(), now=tpeMin(), at=CX_CLOUD_H*60+CX_CLOUD_M;
+  if(w===0||w===6)return base+'今天週末不更新，下一個交易日才有。';
+  const last=DB.dates&&DB.dates.length?DB.dates[DB.dates.length-1]:'';
+  if(last===tpeToday())return base+'今天的已經進來了。';
+  if(now<at){
+    const left=at-now;
+    return base+`下一次 今天 ${hm}（約 ${left>=60?Math.floor(left/60)+' 小時 '+(left%60)+' 分':left+' 分'}後）。`;
+  }
+  return base+'今天這班已經跑過了；網頁開著的話 18:00～22:00 每 5 分鐘會自己再看一次。';
+}
+function paintAutoNote(){ const el=$('#autoNote'); if(el)el.textContent=cxAutoLine(); }
+setInterval(paintAutoNote,60*1000);
+
 function paintStrip(){
   // V274 測試：四格壓成三格——交易日數與追蹤檔數合併成一行小字，它們是診斷用的，不必跟日期一樣大
   document.body.classList.toggle('hasdata',DB.dates.length>0);
@@ -2985,6 +3018,7 @@ function paintStrip(){
   const need=Math.max(65,+$('#days').value||100),miss=Math.max(0,need-DB.dates.length);
   const gap=Math.max(600,+$('#gap').value||1600),mul=$('#mOtc').checked?2:1;
   const sec=Math.round((miss*mul*gap+2*gap)/1000);
+  paintAutoNote();
   $('#costNote').textContent=miss
     ? `預計 ${Math.floor(sec/60)} 分 ${sec%60} 秒（要補 ${miss} 天）。`
     : `資料已齊，這次只要約 ${Math.round(2*gap/1000)} 秒。`;
@@ -4889,7 +4923,7 @@ function testPnL(en){
 let TEST_MONTH_USER=false;   // V246：使用者自己翻過月份才固定，否則永遠跟著最新月份
 let TEST_VIEW='cal', TEST_MONTH=null, TEST_CAL_MODE='total';   // 月曆格子顯示：total／real／unreal   // 月曆：'YYYYMM'
 // 以「推薦日」為格子的月曆：那天推的那批股票，到現在（或全部結案後）合計賺賠多少
-function testCalendarHTML(){
+function testCalendarHTML(compact){
   const ents=TEST_TRACK.entries||[];
   const byDate={};
   for(const e of ents)(byDate[e.firstDate]=byDate[e.firstDate]||[]).push(e);
@@ -4948,6 +4982,8 @@ function testCalendarHTML(){
   const mTot=mReal+mUnreal;
   const cls=v=>v>0?'up':v<0?'dn':'';
   const wk=['日','一','二','三','四','五','六'].map(x=>`<div class="calwk">${x}</div>`).join('');
+  // 首頁版：只要格子，月份切換與說明留給完整版
+  if(compact)return `<div class="calwrap"><div class="calgrid">${wk}${cells}</div></div>`;
   return `<div class="calhd">
       <button class="calnav" id="calPrev" ${cur<=minD?'disabled':''}>‹ 上個月</button>
       <b>${y} / ${String(m).padStart(2,'0')}</b>
@@ -5037,6 +5073,47 @@ function testRender(){
     : (TEST_SEL_DATE && TEST_SEL_DATE!=='ALL' ? String(TEST_SEL_DATE).slice(0,6) : null);
   const ents = curMon ? all.filter(e=>String(e.firstDate).slice(0,6)===curMon) : all;
   if(!all.length && TEST_VIEW!=='cal'){ box.innerHTML='<div class="ihint" style="padding:24px 0;text-align:center">還沒有追蹤紀錄。<br>按左上「更新並篩選」跑完，或按上面「↻ 立即同步今天推薦」，今天新手看盤推薦的股票就會自動進來。</div>'; sum.innerHTML=''; return; }
+  sum.innerHTML=testSumHTML(ents,curMon);
+  TEST_SUM_HTML=sum.innerHTML;
+  // 依「推薦日」分組，上方做日期分頁（預設看最新一天）
+  const byDate={};
+  for(const e of ents){ (byDate[e.firstDate]=byDate[e.firstDate]||[]).push(e); }
+  if(TEST_VIEW==='cal'){
+    box.innerHTML=testCalendarHTML();
+    const pv=$('#calPrev'), nx=$('#calNext');
+    box.querySelectorAll('.calmode button').forEach(b=>b.onclick=()=>{ TEST_CAL_MODE=b.dataset.m; testRender(); });
+    if(pv)pv.onclick=()=>shiftMonth(-1);
+    if(nx)nx.onclick=()=>shiftMonth(1);
+    box.querySelectorAll('.calcell.has').forEach(c=>c.onclick=()=>{
+      TEST_SEL_DATE=c.dataset.date; TEST_VIEW='list'; testRender();
+    });
+    paintHomeBoard();
+    return;
+  }
+  paintHomeBoard();
+  return testRenderList(box,sum,all,ents,curMon,RK);
+}
+let TEST_SUM_HTML='';
+// 首頁的成績板：跟彈窗用同一份計算，只是不給月份切換，點了就開完整版
+function paintHomeBoard(){
+  const el=$('#homeBoard'); if(!el)return;
+  const ents=(TEST_TRACK.entries||[]), arch=TEST_TRACK.arch||{};
+  if(!ents.length && !Object.keys(arch).length){ el.style.display='none'; return; }
+  try{
+    syncTestMonth();
+    const mon=TEST_MONTH||'';
+    const cur=mon?ents.filter(e=>String(e.firstDate).slice(0,6)===mon):ents;
+    $('#hbSum').innerHTML=testSumHTML(cur,mon||null);
+    $('#hbCal').innerHTML=testCalendarHTML(true);
+    $('#hbMon').textContent=mon?`${mon.slice(0,4)} / ${mon.slice(4)}`:'';
+    $('#hbCal').querySelectorAll('.calcell.has').forEach(c=>c.onclick=()=>{
+      TEST_SEL_DATE=c.dataset.date; TEST_VIEW='list'; openEasy('easy',true);
+    });
+    el.style.display='';
+  }catch(e){ el.style.display='none'; }
+}
+
+function testSumHTML(ents,curMon){
   // 每檔兩張單：A=停利單、B=移動單。統計以「單」為主，並加總盈虧
   let aHit=0, bStop=0, bFly=0, sumReal=0, sumUnreal=0;
   for(const e of ents){
@@ -5067,26 +5144,15 @@ function testRender(){
   const sumTot=sumReal+sumUnreal;
   const cls=v=>v>0?'up':v<0?'dn':'';
   const sysLbl=curMon?`<span class="systag ${isNewSys(curMon+'01')?'new':'old'}">${sysTag(curMon+'01')}</span>`:'<span class="systag new">新制·每筆 10 萬</span>';
-  sum.innerHTML=`
+  const html=`
     <div class="sc"><s>追蹤筆數 ${sysLbl}<i style="font-style:normal;color:var(--amber)">${curMon?`·${curMon.slice(0,4)}/${curMon.slice(4)}`:'·全部'}</i></s><b>${ents.length+archN}</b>${archN?`<i style="font-style:normal;font-size:11px;color:var(--dim);display:block">其中 ${archN} 筆已封存🔒</i>`:''}</div>
     <div class="sc"><s>已實現損益</s><b class="${cls(sumReal)}">${(sumReal>0?'+':'')+Math.round(sumReal).toLocaleString()}</b></div>
     <div class="sc"><s>未實現損益</s><b class="${cls(sumUnreal)}">${(sumUnreal>0?'+':'')+Math.round(sumUnreal).toLocaleString()}</b></div>
     <div class="sc"><s>總損益（含未實現）</s><b class="${cls(sumTot)}">${(sumTot>0?'+':'')+Math.round(sumTot).toLocaleString()}</b>${oldNote}</div>
     <div class="sc"><s>①已賣出／②已賣出／②續抱中<i style="font-style:normal;color:var(--dim)">（含未結案）</i></s><b>${aHit} / ${bStop} / ${bFly}</b></div>`;
-  // 依「推薦日」分組，上方做日期分頁（預設看最新一天）
-  const byDate={};
-  for(const e of ents){ (byDate[e.firstDate]=byDate[e.firstDate]||[]).push(e); }
-  if(TEST_VIEW==='cal'){
-    box.innerHTML=testCalendarHTML();
-    const pv=$('#calPrev'), nx=$('#calNext');
-    box.querySelectorAll('.calmode button').forEach(b=>b.onclick=()=>{ TEST_CAL_MODE=b.dataset.m; testRender(); });
-    if(pv)pv.onclick=()=>shiftMonth(-1);
-    if(nx)nx.onclick=()=>shiftMonth(1);
-    box.querySelectorAll('.calcell.has').forEach(c=>c.onclick=()=>{
-      TEST_SEL_DATE=c.dataset.date; TEST_VIEW='list'; testRender();
-    });
-    return;
-  }
+  return html;
+}
+function testRenderList(box,sum,all,ents,curMon,RK){
   // 分頁要列出「所有推薦日」，包含那天推薦的都已經在追蹤中、因此沒開新單的日子
   const RH=RECO_HIST||{};
   const dates=[...new Set([...Object.keys(byDate), ...Object.keys(RH)])].sort().reverse();   // 新→舊
@@ -5917,17 +5983,18 @@ if(_fbBlk){
 /* 同一個視窗，兩種開法：
    「🔰 看不懂？按這裡」＝新手看盤（推薦清單＋追蹤成績）
    「🏭 近期產業」      ＝只有產業那一頁，不帶分頁列，也不帶「全部重算」 */
-function openEasy(mode){
+function openEasy(mode,keepView){
   const sec=mode==='sec';
   const t=$('#easyTitle'); if(t)t.textContent=sec?'🏭 近期產業：今日最強族群與產業全景':'🔰 新手看盤：直接告訴你買哪些、停損停利在哪';
   const tabs=$('#easyTabs'); if(tabs)tabs.style.display=sec?'none':'';
   $('#easyMask').classList.add('on');
   if(sec){ switchEasyTab('sec'); }
-  else { TEST_VIEW='cal'; switchEasyTab('test'); }   // V279：一打開就停在追蹤成績的月曆
+  else { if(!keepView)TEST_VIEW='cal'; switchEasyTab('test'); }   // V279：一打開就停在追蹤成績的月曆
 }
 // 所有收合區塊共用同一個點擊行為
 document.querySelectorAll('.fold2>h3').forEach(h=>{ h.onclick=()=>h.parentElement.classList.toggle('open'); });
 $('#btnEasy').onclick=()=>openEasy('easy');
+$('#hbMore').onclick=()=>{ TEST_VIEW='cal'; openEasy('easy'); };
 // 大盤／櫃買徽章：點一下各自獨立去抓自己的指數更新（不影響主資料、不用按更新並篩選）
 $('#strTwse').style.cursor='pointer'; $('#strTwse').onclick=()=>updateOneStrength('twse');
 $('#easyX').onclick=()=>$('#easyMask').classList.remove('on');
@@ -6121,6 +6188,8 @@ function tourPosition(){
   const pad=7;
   const top=Math.max(0,r.top-pad), left=Math.max(0,r.left-pad),
     right=Math.min(vw,r.right+pad), bottom=Math.min(vh,r.bottom+pad);
+  // 教學的遮罩節點若不在（被關掉或還沒建好）就直接跳過，別整個 throw
+  if(!$('#tourTop')||!$('#tourBottom')||!$('#tourLeft')||!$('#tourRight')||!$('#tourRing'))return;
   $('#tourTop').style.cssText=`display:block;left:0;top:0;width:${vw}px;height:${Math.max(0,top)}px`;
   $('#tourBottom').style.cssText=`display:block;left:0;top:${bottom}px;width:${vw}px;height:${Math.max(0,vh-bottom)}px`;
   $('#tourLeft').style.cssText=`display:block;left:0;top:${top}px;width:${left}px;height:${Math.max(0,bottom-top)}px`;
@@ -6205,6 +6274,8 @@ $('#btnTour').onclick=tourStart;
       if(url){checkCloudNewer();await fbPull(true);checkCloudNewer();}
     })();
   }
+  // 首頁成績板要先有追蹤紀錄才畫得出來
+  (async()=>{ try{ await loadRecoHistory(); await testLoad(); paintHomeBoard(); }catch(e){} })();
   $('#log').innerHTML=migrated
     ?'<span class="err">資料結構已升版（新增開盤價，K 線要用），舊快取已重設。按「更新並篩選」重抓一次。</span>'
     :DB.dates.length
