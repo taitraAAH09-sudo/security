@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V299</title>
+<title>盤後篩選台 V300</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -560,6 +560,14 @@ table.biastbl tr.now td.n b{color:#fff}
 .bfoot{margin:7px 0 0;font-size:11px;color:#8296BE;line-height:1.65}
 .bskip{margin:7px 0 0;padding:7px 9px;border-radius:4px;background:rgba(224,138,60,.09);border:1px solid rgba(224,138,60,.3);font-size:11px;color:#D9A978;line-height:1.7}
 .bskip b{color:#fff}
+/* 「撿不撿」欄：左邊燈號＋粗體講這檔跌多深，右邊小字講今天該不該動 */
+/* 這一欄吃掉剩下的寬度，其他欄才會靠左收攏，不會跟「撿不撿」之間空一大片 */
+td.pickcell,#tblwrap th[data-k="pick"]{white-space:nowrap;text-align:left;width:99%;padding-left:20px}
+.pick{display:inline-flex;align-items:baseline;gap:6px;font-size:12px}
+.pick i{width:8px;height:8px;border-radius:50%;flex:0 0 auto;align-self:center}
+.pick b{color:#E8EEF9;font-weight:800}
+.pick em{font-style:normal;font-size:11px;color:#8296BE}
+.pick.hot b{color:#F0A9A9}
 ol.blogic,ul.blogic{margin:0;padding-left:17px}
 ol.blogic li,ul.blogic li{margin-bottom:4px;line-height:1.65}
 .bwarn{margin:11px 0 0;padding-top:9px;border-top:1px dashed rgba(123,162,255,.22);font-size:11.5px;color:#9AACD2;line-height:1.7}
@@ -877,7 +885,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V299</span>
+    <h1>盤後篩選台</h1><span class="ver">V300</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -2820,10 +2828,14 @@ let BIAS_SKIP=0;
 /* 四段燈號的實測成績。資料：616 檔 × 145 天（2026/06~12），買在當天收盤、持有 5 天。
    win＝5 日後上漲的比例（檔次），mid＝報酬中位數，days＝歷史上出現過幾個交易日。 */
 const BIAS_TIERS=[
-  {min:101,col:'#E34D4D',name:'全市場投降',act:'可以撿',win:98,mid:'+15.2%',days:4, note:'4 天全中'},
-  {min:51, col:'#E08A3C',name:'半崩不崩',  act:'先別急',win:36,mid:'-2.2%', days:3, note:'勝率最低'},
-  {min:11, col:'#C8A33A',name:'零星崩',    act:'最容易接刀',win:41,mid:'-4.6%',days:13,note:'最差10分位 -21.8%'},
-  {min:0,  col:'#4A5568',name:'平常日',    act:'名單看看就好',win:62,mid:'+2.0%',days:53,note:'扣成本後很薄'},
+  {min:101,col:'#E34D4D',name:'全市場投降',act:'可以撿',win:98,mid:'+15.2%',days:4, note:'4 天全中',
+   go:'撿',  say:'全市場一起倒，這種日子歷史上 4 次全中'},
+  {min:51, col:'#E08A3C',name:'半崩不崩',  act:'先別急',win:36,mid:'-2.2%', days:3, note:'勝率最低',
+   go:'別急',say:'半崩不崩，實測勝率最低的一段'},
+  {min:11, col:'#C8A33A',name:'零星崩',    act:'再等等',win:41,mid:'-4.6%',days:13,note:'最差10分位 -21.8%',
+   go:'再等',say:'零星崩，最容易接刀的一段'},
+  {min:0,  col:'#4A5568',name:'平常日',    act:'名單看看就好',win:62,mid:'+2.0%',days:53,note:'扣成本後很薄',
+   go:'看看',say:'市場沒事，這是個股自己出問題'},
 ];
 const biasLamp=n=>BIAS_TIERS.find(t=>n>=t.min)||BIAS_TIERS[BIAS_TIERS.length-1];
 function biasNote(){
@@ -2973,13 +2985,33 @@ function paintPerf(){
 
 /* 欄名一律縮短，括號裡的說明改掛在滑鼠提示上——15 欄要塞進一個畫面，標題是最省得掉的地方 */
 const COLS=[['code','代號'],['name','名稱'],['px','收盤'],['chg','漲跌%'],['vol','量'],
-  ['ratio','量比'],['gap','缺口'],['pat','型態'],['r30','30日%'],['lamps','均線'],['d10','生命線'],['d20','月線'],['d60','季線'],['flee','你的狀態'],['f','外資'],['i','投信'],['cont','法人']];
+  ['ratio','量比'],['gap','缺口'],['pat','型態'],['r30','30日%'],['lamps','均線'],['d10','生命線'],['d20','月線'],['pick','撿不撿'],['d60','季線'],['flee','你的狀態'],['f','外資'],['i','投信'],['cont','法人']];
 const COL_TIP={code:'股票代號',name:'股票名稱',px:'收盤價',chg:'今日漲跌幅',vol:'成交量（張）',
   ratio:'量比＝今日量 ÷ 均量',gap:'多缺口（近幾日內）',pat:'型態 1／2',r30:'近 30 交易日漲跌幅',
   lamps:'站上 5／10／20／60 日均線（亮＝站上）',d10:'收盤離生命線 10MA 幾 %（負＝已跌破）',
   d20:'收盤離月線 20MA 幾 %（負＝已跌破）',d60:'收盤離季線 60MA 幾 %（負＝已跌破）',
+  pick:'這檔跌多深（燈號）＋今天這種市場狀況下該不該動（文字）。只在「超跌區 開撿」模式出現',
   flee:'手上有這檔的話現在是什麼狀況——生命線與月線雙雙跌破時才會出現',
   f:'外資買賣超（張）',i:'投信買賣超（張）',cont:'外資投信同步連買／連賣天數'};
+/* 「撿不撿」：燈號看這檔跌多深，文字看今天整個市場的狀況。
+   兩件事要分開——個股跌得深只代表它便宜，全市場一起倒才是統計上會彈的時候。 */
+function pickCell(r){
+  const b=r.d20;
+  if(b==null)return '<span style="color:var(--dim)">—</span>';
+  if(b>BIAS_HI){
+    const far=b>=20;
+    return `<span class="pick hot" title="過熱區：實測後續 5 天中位 -1.4~-2.1%、只有四成會漲。這是減碼提醒，不是放空名單——放空最好也只有 58%，但最差 5 分位 -29%。">`
+      +`<i style="background:#E34D4D"></i><b>過熱　減碼</b>`
+      +`<em>${far?'已過 +20%，多半是主升段，別追也別空':'+12~15% 是實測最差的一段'}</em></span>`;
+  }
+  const L=biasLamp(MKT_LO15);
+  const t=b<-15?0:b<-12?1:2;
+  const nm=['跌很深','跌不少','剛跌破'][t];
+  const col=['#4FC08D','#C8D96F','#9FB0C9'][t];
+  return `<span class="pick" title="這檔離月線 ${b.toFixed(1)}%。今天全市場有 ${MKT_LO15} 檔跌破 -15%，落在「${L.name}」這一格，歷史勝率 ${L.win}%、中位 ${L.mid}（樣本 ${L.days} 天）。">`
+    +`<i style="background:${col}"></i><b>${nm}</b>`
+    +`<em><b style="color:${L.col}">${L.go}</b>　${L.say}　${L.win}%</em></span>`;
+}
 function patCell(r){
   const dots=[];
   if(r.hhll)dots.push('<span class="patdot t1" title="型態1 波段型態">1</span>');
@@ -3045,10 +3077,11 @@ function paintTable(){
     if(R.every(x=>x.i==null))dead.add('i');
     if(R.every(x=>!x.gap))dead.add('gap');
     if(R.every(x=>!x.hhll&&!x.wpat))dead.add('pat');
-    // 超跌／過熱模式：這幾欄在這裡沒有資訊量，藏起來把版面讓給真正要看的。
-    // 均線燈在超跌區必然四顆全暗、在過熱區必然四顆全亮，看了也不會改變決定；
-    // 量比／缺口／型態講的是另一套故事，跟「離月線多遠」無關。
-    if(BIASONLY)['ratio','gap','pat','lamps'].forEach(k=>dead.add(k));
+    // 超跌／過熱模式只看一件事：離月線多遠。其他欄位講的都是別套故事，留著只會分散注意力。
+    // 均線燈在超跌區必然四顆全暗、過熱區必然四顆全亮；法人買賣超跟「跌過頭會不會彈」沒有關係
+    //（實測乖離的優勢跟法人買不買無關），所以這裡一併收掉。
+    if(BIASONLY)['ratio','gap','pat','lamps','vol','r30','d10','d60','flee','f','i','cont'].forEach(k=>dead.add(k));
+    else dead.add('pick');
   }
   let h='<table><thead><tr>'+COLS.map(([k,t])=>
     `<th data-k="${k}" class="${SORT.k===k?'on':''}" title="${(COL_TIP[k]||t).replace(/"/g,'')}${k==='ratio'?`（${VOLBASE} 日均量）`:k==='gap'?`（近 ${$('#gapDays').value} 日）`:k==='cont'?(SHORTONLY?'':`（連買 ${CONT_DAYS} 日標記）`):''}　點標題可排序">${t}${SORT.k===k?(SORT.d<0?' ▾':' ▴'):''}</th>`).join('')+'</tr></thead><tbody>';
@@ -3080,6 +3113,7 @@ function paintTable(){
     `<td><span class="lamps">${['5','10','20','60'].map((l,i)=>`<i class="${r.lamps[i]?'on':''}" data-l="${l}"></i>`).join('')}</span></td>`+
     `<td class="${r.d10>0?'up':r.d10<0?'dn':''}" title="生命線(10MA) ${r.ma10!=null?r.ma10.toFixed(2):'—'}">${r.d10==null?'—':(r.d10>0?'+':'')+r.d10.toFixed(2)}</td>`+
     `<td class="${r.d20>0?'up':r.d20<0?'dn':''}" title="月線(20MA) ${r.ma20!=null?r.ma20.toFixed(2):'—'}">${r.d20==null?'—':(r.d20>0?'+':'')+r.d20.toFixed(2)}</td>`+
+    `<td class="pickcell">${BIASONLY?pickCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
     `<td class="${r.d60>0?'up':r.d60<0?'dn':''}" title="季線(60MA) ${r.ma60!=null?r.ma60.toFixed(2):'—'}">${r.d60==null?'—':(r.d60>0?'+':'')+r.d60.toFixed(2)}</td>`+
     `<td class="fleecell">${
        flee?`<span class="fleetag t${tier}" title="破月線 ${deep.toFixed(1)}%。${fleeWhy}">${fleeTxt}<em>${fleeNm}</em></span>`
@@ -3344,7 +3378,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   try{ mpat=detectM(ser.c,ser.q,Math.max(1,+($('#wDays')||{}).value||5)); }catch(e){}
   let pglow='';
   try{
-    const off=ser.c.length-N   /* V299：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
+    const off=ser.c.length-N   /* V300：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
     const band=(i1,i2,pTop,pBot,col,label)=>{
       const a=Math.max(0,i1-off), b=Math.min(N-1,i2-off);
       if(!(b>a))return '';
@@ -3364,7 +3398,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   let wov='';
   try{
     if(wpat){
-      const off=ser.c.length-N   /* V299：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
+      const off=ser.c.length-N   /* V300：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
       const nly=y(wpat.neck), tgy=y(wpat.target);
       wov+=`<line x1="0" y1="${nly.toFixed(1)}" x2="${PW}" y2="${nly.toFixed(1)}" stroke="#F2B544" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/>`
         +tagLabel(`頸線 ${wpat.neck.toFixed(2)}`, W, nly, '#F2B544', FS);
