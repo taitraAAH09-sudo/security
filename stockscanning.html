@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V294</title>
+<title>盤後篩選台 V296</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -845,7 +845,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V294</span>
+    <h1>盤後篩選台</h1><span class="ver">V296</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -2440,9 +2440,13 @@ async function updateOneStrength(which){
 /* ZigZag 轉折點：以百分比幅度過濾雜訊 */
 function zigzag(c,pct){
   const th=pct/100; const piv=[];
-  if(c.length<3)return piv;
-  let dir=0, extIdx=0, extPx=c[0];
-  for(let i=1;i<c.length;i++){
+  // V295：收盤陣列會有 null（新上市、停牌、那天沒抓到）。以前直接拿 c[0] 當起點，
+  // 開頭是 null 時會生出一個 price=null 的假轉折點，W 底就算出「底＝0、滿足價＝頸線兩倍」
+  // 這種離譜數字。改成只走有價格的那些交易日，索引照原樣保留。
+  const idx=[]; for(let k=0;k<c.length;k++) if(Number.isFinite(c[k])&&c[k]>0) idx.push(k);
+  if(idx.length<3)return piv;
+  let dir=0, extIdx=idx[0], extPx=c[idx[0]];
+  for(const i of idx.slice(1)){
     if(dir<=0){
       if(c[i]<extPx){extPx=c[i];extIdx=i;}
       else if((c[i]-extPx)/extPx>=th){piv.push({i:extIdx,price:extPx,type:'L'});dir=1;extPx=c[i];extIdx=i;}
@@ -2478,6 +2482,7 @@ function detectW(c,q,within,needVol){
     const p3=piv[e],p2=piv[e-1],p1=piv[e-2];
     if(!(p1.type==='L'&&p2.type==='H'&&p3.type==='L'))continue;
     const bottom1=p1.price, neck=p2.price, bottom2=p3.price;
+    if(!(bottom1>0&&neck>0&&bottom2>0))continue;      // 保險：轉折點必須是有效價格
     // 兩底相近＝放寬，允許「歪斜的 W」：第二底最多比第一底低 8%（原本 4%），也允許第二底較高
     if(bottom2<bottom1*0.92)continue;
     if(bottom2>bottom1*1.12)continue;              // 第二底也不能比第一底高太多（>12% 就不算雙底）
@@ -2499,6 +2504,43 @@ function detectW(c,q,within,needVol){
       }
     }
     return null;   // 有結構但還沒突破
+  }
+  return null;
+}
+/* M 頭跌破頸線：detectW 的鏡像（H-L-H，頸線取中間低點，收盤跌破）。
+   多兩道條件，否則在跌勢裡會有一堆假訊號（實測純鏡像 616 檔中 99 檔，等於沒篩）：
+   1) 右肩量縮——文章說的量價背離，右肩的量要比左肩少
+   2) 出現在高檔——左右肩要接近近 120 日高點，否則那只是下跌中繼，不是頭部
+   M_TOP_TOL 放寬到幾 % 都算高檔；實測 3%→0 檔、10%→6 檔、20%→17 檔 */
+const M_TOP_TOL=10, M_NEED_LIGHTER=true;
+function detectM(c,q,within){
+  const piv=zigzag(c,3); if(piv.length<4)return null; const N=c.length;
+  for(let e=piv.length-1;e>=2;e--){
+    const p3=piv[e],p2=piv[e-1],p1=piv[e-2];
+    if(!(p1.type==='H'&&p2.type==='L'&&p3.type==='H'))continue;
+    const t1=p1.price, neck=p2.price, t2=p3.price;
+    if(!(t1>0&&neck>0&&t2>0))continue;
+    if(t2>t1*1.08||t2<t1*0.88)continue;          // 兩肩高度要相近
+    const hi=Math.max(t1,t2);
+    if(neck>hi*0.96)continue;                     // 頸線要明顯低於兩肩
+    for(let i=p3.i+1;i<N;i++){
+      if(!Number.isFinite(c[i]))continue;
+      if(c[i]<neck){
+        const ago=N-1-i; if(ago>within)return null;
+        const vAt=k=>{const a=q.slice(Math.max(0,k-2),k+3).filter(Number.isFinite);
+                      return a.length?a.reduce((x,y)=>x+y,0)/a.length:0;};
+        const vL=vAt(p1.i), vR=vAt(p3.i), lighter=vL>0&&vR>0&&vR<vL;
+        if(M_NEED_LIGHTER&&!lighter)return null;
+        const win=c.slice(Math.max(0,p1.i-120),p1.i+1).filter(Number.isFinite);
+        const hi120=win.length?Math.max(...win):0;
+        const gap=hi120>0?(hi/hi120-1)*100:-999;
+        if(gap< -M_TOP_TOL)return null;
+        const h=hi-neck;
+        return{t1,t2,neck,hi,t1Idx:p1.i,neckIdx:p2.i,t2Idx:p3.i,breakIdx:i,ago,
+               target:neck-h,pct:h/neck*100,lighter,drop:vL>0?Math.round((1-vR/vL)*100):null,gap:+gap.toFixed(1)};
+      }
+    }
+    return null;
   }
   return null;
 }
@@ -3162,11 +3204,32 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
       });
     }
   }catch(e){}
+  // 型態螢光：W／M 的位置用一塊很淡的光暈框起來，畫在 K 棒後面，不搶視線
+  let mpat=null;
+  try{ mpat=detectM(ser.c,ser.q,Math.max(1,+($('#wDays')||{}).value||5)); }catch(e){}
+  let pglow='';
+  try{
+    const off=ser.c.length-N   /* V296：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
+    const band=(i1,i2,pTop,pBot,col,label)=>{
+      const a=Math.max(0,i1-off), b=Math.min(N-1,i2-off);
+      if(!(b>a))return '';
+      const x=a*bw, w=Math.max(bw*1.5,(b-a+1)*bw);
+      const yt=Math.min(y(pTop),y(pBot)), yb=Math.max(y(pTop),y(pBot));
+      const pad=Math.max(6,(yb-yt)*0.12);
+      const Y=Math.max(1,yt-pad), H=Math.min(PH-Y-1,(yb-yt)+pad*2);
+      if(H<=0)return '';
+      return `<rect x="${x.toFixed(1)}" y="${Y.toFixed(1)}" width="${w.toFixed(1)}" height="${H.toFixed(1)}" rx="7" fill="${col}" opacity=".075"/>`
+           + `<rect x="${x.toFixed(1)}" y="${Y.toFixed(1)}" width="${w.toFixed(1)}" height="${H.toFixed(1)}" rx="7" fill="none" stroke="${col}" stroke-width="1.2" opacity=".32" filter="url(#pglow)"/>`
+           + `<text x="${(x+4).toFixed(1)}" y="${(Y+FS+1).toFixed(1)}" text-anchor="start" fill="${col}" font-size="${FS}" font-weight="900" opacity=".5">${label}</text>`;
+    };
+    if(wpat)pglow+=band(wpat.b1Idx,wpat.breakIdx,wpat.neck,Math.min(wpat.b1Price??wpat.bottom,wpat.b2Price??wpat.bottom),'#F2B544','W');
+    if(mpat)pglow+=band(mpat.t1Idx,mpat.breakIdx,mpat.hi,mpat.neck,'#9B8CFF','M');
+  }catch(e){}
   // W 底疊圖：頸線、滿足點、突破圈
   let wov='';
   try{
     if(wpat){
-      const off=C.length-N, toX=gi=>((gi-off)*bw+bw/2);
+      const off=ser.c.length-N   /* V296：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
       const nly=y(wpat.neck), tgy=y(wpat.target);
       wov+=`<line x1="0" y1="${nly.toFixed(1)}" x2="${PW}" y2="${nly.toFixed(1)}" stroke="#F2B544" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/>`
         +tagLabel(`頸線 ${wpat.neck.toFixed(2)}`, W, nly, '#F2B544', FS);
@@ -3291,8 +3354,10 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
       +`<path d="${d}" fill="none" stroke="${col}" stroke-width="2" opacity="1" stroke-linecap="round"/>`;  // 沿走均線：加粗＋外圈光暈
     return`<path d="${d}" fill="none" stroke="${col}" stroke-width="1.1" opacity=".9"/>`;};
   return`<svg viewBox="0 0 ${W} ${H0}" width="${W}" height="${H0}" style="display:block;width:100%;height:auto;margin-top:4px">
+    <defs><filter id="pglow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.2" result="bl"/><feMerge><feMergeNode in="bl"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
     <line x1="0" y1="${PH}" x2="${PW}" y2="${PH}" stroke="var(--line)" stroke-width="1"/>
-    ${k}${line(5,'var(--amber)',plan&&plan.rideMA===5)}${line(10,'#5FD08A',plan&&plan.rideMA===10)}${line(20,'#6FA8DC',plan&&plan.rideMA===20)}${line(60,'#C77DD6',plan&&plan.rideMA===60)}${zz}${wov}${ma20L}${stopL}${burst}${v}
+    ${pglow}${k}${line(5,'var(--amber)',plan&&plan.rideMA===5)}${line(10,'#5FD08A',plan&&plan.rideMA===10)}${line(20,'#6FA8DC',plan&&plan.rideMA===20)}${line(60,'#C77DD6',plan&&plan.rideMA===60)}${zz}${wov}${ma20L}${stopL}${burst}${v}
     <text x="${PW-2}" y="${FS}" text-anchor="end" fill="var(--dim)" font-size="${FS}">${hi.toFixed(2)}</text>
     <text x="${PW-2}" y="${PH-3}" text-anchor="end" fill="var(--dim)" font-size="${FS}">${lo.toFixed(2)}</text>
     <text x="0" y="${H0-2}" fill="var(--dim)" font-size="${FS}">${fmtD(D[0])}</text>
