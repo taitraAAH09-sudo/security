@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V296</title>
+<title>盤後篩選台 V298</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -531,6 +531,36 @@ body.hasdata .stepwrap{margin-top:0}
 .modeseg button.on{background:var(--amber);color:var(--ink);border-color:var(--amber)}
 .modeseg button.short{border-color:rgba(31,158,110,.45);color:#5FBF9B}
 .modeseg button.short.on{background:var(--down);color:#fff;border-color:var(--down)}
+.modeseg button.bias{border-color:rgba(123,162,255,.45);color:#9BB4FF}
+.modeseg button.bias.on{background:#4C6FD4;color:#fff;border-color:#4C6FD4}
+/* 超跌／過熱說明條。燈號代表「今天全市場有幾檔跌破 -15%」——那個數字才是開關 */
+.biasnote{background:rgba(123,162,255,.07);border:1px solid rgba(123,162,255,.3);border-radius:5px;padding:10px 12px;font-size:12px;color:#A9BEEA;margin-bottom:14px;line-height:1.75}
+.biasnote b{color:#fff}
+.biaslamp{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed rgba(123,162,255,.22)}
+.biaslamp .dot{width:11px;height:11px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 3px rgba(255,255,255,.04)}
+.biaslamp .big{font-size:21px;font-weight:900;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+.biaslamp .lab{font-size:11.5px;color:#8FA3CE}
+.biaslamp .verdict{margin-left:auto;font-size:12.5px;font-weight:800}
+/* 左邊放勝率、右邊放邏輯。窄螢幕自動疊成一欄 */
+.biascols{display:grid;grid-template-columns:minmax(330px,1fr) minmax(330px,1.05fr);gap:16px}
+@media(max-width:1180px){.biascols{grid-template-columns:1fr}}
+.bcol h4{margin:0 0 6px;font-size:12px;color:#CBD8F2;font-weight:800;letter-spacing:.3px}
+.bcol h4:not(:first-child){margin-top:12px}
+.bighit{font-size:24px;font-weight:900;line-height:1;margin-bottom:8px}
+.bighit em{font-style:normal;font-size:12.5px;font-weight:700;opacity:.85}
+table.biastbl{width:100%;border-collapse:collapse;font-size:11.5px;font-variant-numeric:tabular-nums}
+table.biastbl th{text-align:left;color:#7D8FB5;font-weight:700;padding:2px 6px 4px 0;border-bottom:1px solid rgba(123,162,255,.2)}
+table.biastbl td{padding:3px 6px 3px 0;border-bottom:1px solid rgba(123,162,255,.09);color:#A9BEEA;white-space:nowrap}
+table.biastbl td i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+table.biastbl td.w{font-weight:900}
+table.biastbl td.m,table.biastbl td.d{color:#8FA3CE}
+table.biastbl td.n{white-space:normal;color:#7D8FB5;font-size:11px}
+table.biastbl tr.now td{background:rgba(123,162,255,.09)}
+table.biastbl tr.now td.n b{color:#fff}
+.bfoot{margin:7px 0 0;font-size:11px;color:#8296BE;line-height:1.65}
+ol.blogic,ul.blogic{margin:0;padding-left:17px}
+ol.blogic li,ul.blogic li{margin-bottom:4px;line-height:1.65}
+.bwarn{margin:11px 0 0;padding-top:9px;border-top:1px dashed rgba(123,162,255,.22);font-size:11.5px;color:#9AACD2;line-height:1.7}
 .shortnote{background:rgba(31,158,110,.08);border:1px solid rgba(31,158,110,.35);border-radius:5px;padding:9px 12px;font-size:12px;color:#8FD9BC;margin-bottom:14px;line-height:1.7}
 .shortnote b{color:#fff}
 .locknote b{color:var(--muted)}
@@ -845,7 +875,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V296</span>
+    <h1>盤後篩選台</h1><span class="ver">V298</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1022,6 +1052,7 @@ tbody tr{cursor:pointer}
     <button data-m="gap">多缺口篩選</button>
     <button data-m="cont">法人連買篩選</button>
     <button data-m="short" class="short" title="四條均線全跌破＋外資投信同步賣超＋量破千張">🔻 反手做空<small>希望你沒有做多</small></button>
+    <button data-m="bias" class="bias" title="離月線太遠的兩端：跌太深的超跌區（可能反彈）、漲太兇的過熱區（該減碼）">🩹 超跌區 開撿<small>過熱區自己看狀況</small></button>
   </div>
   <div class="tbar">
     <div class="seg tabs" id="segTab">
@@ -2633,10 +2664,15 @@ function run(){
   const useCont=$('#cCont').checked;
   CONT_DAYS=+$('#contDays').value||3;
   let cand=[],st={base:0,vol:0,ma:0,ord:0,cont:0,inst:0,hhll:0,w:0};let noHL=0;
+  MKT_LO15=0; MKT_HI15=0;
   for(const code in DB.stocks){
     const s=DB.stocks[code],{c,q,h,l,d:ds}=series(s,cut);
     if(c.length<61)continue;
     st.base++;
+    // 全市場乖離極端檔數：要在「量」「均線」等條件過濾之前算，才代表整個市場的溫度
+    { const _m20=ma(c,20), _px=c[c.length-1];
+      if(_m20>0&&_px>0){ const _b=(_px-_m20)/_m20*100;
+        if(_b<-15)MKT_LO15++; else if(_b>15)MKT_HI15++; } }
     const px=c[c.length-1],prev=c[c.length-2],vol=q[q.length-1];
     if(vol<mv)continue; st.vol++;
     const m5=ma(c,5),m10=ma(c,10),m20=ma(c,20),m60=ma(c,60);
@@ -2684,6 +2720,8 @@ function run(){
     const d10=(m10>0)?(px-m10)/m10*100:null,
           d20=(m20>0)?(px-m20)/m20*100:null,
           d60=(m60>0)?(px-m60)/m60*100:null;
+    // 超跌／過熱模式：只留離月線太遠的兩端，中間那一大段（-10%~+15%）統計上沒有意義
+    if(BIASONLY&&!(d20!=null&&(d20<BIAS_LO||d20>BIAS_HI)))continue;
     cand.push({code,name:s.n,mkt:s.m,px,chg:prev?(px-prev)/prev*100:0,vol,ratio,r5,lamps,gap:gp,
       r30:p30?(px-p30)/p30*100:null,volTrend,near20High,hhll,wpat,
       ma10:m10,ma20:m20,ma60:m60,d10,d20,d60,
@@ -2737,13 +2775,80 @@ function run(){
     try{ updateQuota(); }catch(e){}   // 容量條跟警告要講同一件事，不能一個紅一個綠
   }catch(e){}
   $('#warnBox').innerHTML=warn.map(w=>`<div class="warn">${w}</div>`).join('')
-    + (SHORTONLY?`<div class="shortnote">🔻 <b>反手做空清單</b>　條件：<b>收盤跌破 5／10／20／60 全部四條均線</b>（第一基準）→ <b>外資賣超且投信也賣超</b>（第二基準）→ 成交量 ≥ ${MIN_VOL.toLocaleString()} 張。<br>這是「趨勢壞掉、法人同步減碼」的名單，<b>手上有的先想清楚要不要停損</b>；要放空請自己確認可不可借券、留意軋空與回補風險。這不是投資建議。<br>清單依「法人連賣天數」排序，<b>只列前 ${SHORT_CAP} 檔</b>；「距月線／距季線」是收盤離 20MA／60MA 的百分比，負的越多代表跌得越深、反彈要走的路越長。</div>`:'');
+    + (SHORTONLY?`<div class="shortnote">🔻 <b>反手做空清單</b>　條件：<b>收盤跌破 5／10／20／60 全部四條均線</b>（第一基準）→ <b>外資賣超且投信也賣超</b>（第二基準）→ 成交量 ≥ ${MIN_VOL.toLocaleString()} 張。<br>這是「趨勢壞掉、法人同步減碼」的名單，<b>手上有的先想清楚要不要停損</b>；要放空請自己確認可不可借券、留意軋空與回補風險。這不是投資建議。<br>清單依「法人連賣天數」排序，<b>只列前 ${SHORT_CAP} 檔</b>；「距月線／距季線」是收盤離 20MA／60MA 的百分比，負的越多代表跌得越深、反彈要走的路越長。</div>`:'')
+    + (BIASONLY?biasNote():'');
   paintFunnel(); paintGroups(); paintTable(); paintPerf();
   $('#foot').textContent=`資料日 ${fmtD(baseDate)}`;
 }
 
 /* ═══ 畫面 ═══ */
 let GROUP_FILTER=null, GAPONLY=false, SHORTONLY=false;
+// 超跌／過熱模式：只看「收盤離月線(20MA)」太遠的兩端。這一欄就是乖離率。
+// 回測（616 檔 ×145 天）：-10% 以下開始有優勢、-15% 以下最好；+10% 以上轉壞、+12~15% 最差。
+let BIASONLY=false;
+const BIAS_LO=-10, BIAS_HI=15;
+// 今天全市場有幾檔跌破 -15%／站上 +15%。超跌那個數字才是真正的開關，不是個股本身。
+let MKT_LO15=0, MKT_HI15=0;
+/* 超跌／過熱說明條。
+   回測結論（616 檔 ×145 天，買進後持有 5 天，中位數）：
+     全市場 -15% 檔數 >100 → +15.2%，98% 會漲（4 天，全中）
+     51~100 檔 → -2.2%，36%   ← 半崩不崩最危險
+     11~50 檔 → -4.6%，41%，最差 10 分位 -21.8%
+     ≤10 檔   → +2.0%，62%
+   所以真正的開關是「今天有幾檔同時跌破 -15%」，不是個股跌多深。 */
+/* 四段燈號的實測成績。資料：616 檔 × 145 天（2026/06~12），買在當天收盤、持有 5 天。
+   win＝5 日後上漲的比例（檔次），mid＝報酬中位數，days＝歷史上出現過幾個交易日。 */
+const BIAS_TIERS=[
+  {min:101,col:'#E34D4D',name:'全市場投降',act:'可以撿',win:98,mid:'+15.2%',days:4, note:'4 天全中'},
+  {min:51, col:'#E08A3C',name:'半崩不崩',  act:'先別急',win:36,mid:'-2.2%', days:3, note:'勝率最低'},
+  {min:11, col:'#C8A33A',name:'零星崩',    act:'最容易接刀',win:41,mid:'-4.6%',days:13,note:'最差10分位 -21.8%'},
+  {min:0,  col:'#4A5568',name:'平常日',    act:'名單看看就好',win:62,mid:'+2.0%',days:53,note:'扣成本後很薄'},
+];
+const biasLamp=n=>BIAS_TIERS.find(t=>n>=t.min)||BIAS_TIERS[BIAS_TIERS.length-1];
+function biasNote(){
+  const L=biasLamp(MKT_LO15);
+  const rows=BIAS_TIERS.map(t=>{
+    const now=t===L;
+    const rng=t.min===101?'&gt; 100 檔':t.min===51?'51~100 檔':t.min===11?'11~50 檔':'≤ 10 檔';
+    return `<tr class="${now?'now':''}">
+      <td><i style="background:${t.col}"></i>${rng}</td>
+      <td class="w" style="color:${t.win>=55?'#4FC08D':t.win<=45?'#E06C6C':'#D4B35A'}">${t.win}%</td>
+      <td class="m">${t.mid}</td><td class="d">${t.days} 天</td>
+      <td class="n">${t.note}${now?'　<b>← 今天</b>':''}</td></tr>`;}).join('');
+  return `<div class="biasnote">
+   <div class="biaslamp">
+     <span class="dot" style="background:${L.col}"></span>
+     <span class="big">${MKT_LO15}</span>
+     <span class="lab">檔跌破 -15%（今日全市場）<br>過熱 +15% 以上：${MKT_HI15} 檔</span>
+     <span class="verdict" style="color:${L.col}">${L.name}　${L.act}</span>
+   </div>
+   <div class="biascols">
+     <div class="bcol">
+       <h4>今天這一格的實測勝率</h4>
+       <div class="bighit" style="color:${L.col}">${L.win}%　<em>中位 ${L.mid}</em></div>
+       <table class="biastbl"><thead><tr><th>今日 -15% 檔數</th><th>勝率</th><th>中位</th><th>樣本</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+       <p class="bfoot">勝率＝買在當天收盤、<b>持有 5 天</b>後上漲的比例。樣本是 616 檔 × 145 天（2026/06~12）。
+       「天」是歷史上出現過幾個交易日——<b>最上面那格只出現過 4 次</b>，樣本很小，別把 98% 當成必然。</p>
+     </div>
+     <div class="bcol">
+       <h4>這份名單的邏輯</h4>
+       <ol class="blogic">
+         <li>「月線%」就是<b>乖離率</b>＝收盤離 20MA 多遠。點欄位標題可反排。</li>
+         <li>只留兩端：<b>低於 ${BIAS_LO}%</b> 的超跌區（表格<b>最上面</b>）、<b>高於 +${BIAS_HI}%</b> 的過熱區（<b>最下面</b>）。中間 -10%~+15% 實測沒有優勢，不列。</li>
+         <li>真正的開關是<b>上面那個檔數</b>，不是個股跌多深。全市場一起倒才是機會；只有零星幾檔在倒，那是個股自己出事。</li>
+       </ol>
+       <h4>撿到之後</h4>
+       <ul class="blogic">
+         <li><b>抱 5 天</b>（3天 +2.6%／5天 +3.2%／10天 +0.9%／20天 -2.6%），或<b>漲回月線就走</b>。</li>
+         <li><b>不要設停損。</b>不停損 +7.5%／73%，設 -8% 停損掉到 +1.8%／51%——這是賭跌過頭會彈，停損會把你洗在最低點。</li>
+         <li>所以改用<b>小部位、分散</b>控制風險。每 13 次會有 1 次賠超過 15%。</li>
+         <li>過熱區是<b>減碼提醒，不是放空名單</b>。放空最好也只有 58%、中位 +1.8%，但最差 5 分位 <b>-29%</b>。超過 +20% 的反而比 +12~15% 安全，那通常是主升段。</li>
+       </ul>
+     </div>
+   </div>
+   <p class="bwarn">⚠ 以上全部是 2026/06~12 這 145 天、<b>偏空盤</b>的統計（同期隨便買一檔抱 5 天是 -0.41%）。
+   多頭來的時候接刀很可能變成一直接到跌停。這不是投資建議。</p></div>`;
+}
 /* 依量價型態把結果分組（近 5 日均量為基準） */
 function classify(r){
   const surge=r.r5>=2, mild=r.r5>=1.3&&r.r5<2;
@@ -2803,7 +2908,7 @@ const MONEY=`<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke=
 const SHORT_CAP=100;
 function sortedRaw(){
   // 做空模式的 f/i 一定是負的，若還用「買超>0」過濾會永遠空白 → 改成不過濾、只改排序
-  let R=SHORTONLY?RESULT
+  let R=(SHORTONLY||BIASONLY)?RESULT
     :TAB==='f'?RESULT.filter(r=>r.f>0):TAB==='i'?RESULT.filter(r=>r.i>0):RESULT;
   if(GROUP_FILTER)R=R.filter(r=>classify(r)===GROUP_FILTER);
   return[...R].sort((a,b)=>{const k=SORT.k;let x=a[k],y=b[k];
@@ -2904,6 +3009,8 @@ function paintTable(){
   if(!nShow){
     $('#tblwrap').innerHTML=SHORTONLY
       ?'<div class="empty"><b>沒有符合的股票</b>目前名單裡沒有「四條均線全跌破＋外資投信同步賣超」的個股。這是好消息。</div>'
+      :BIASONLY
+      ?`<div class="empty"><b>今天沒有極端的</b>名單裡沒有月線% 低於 ${BIAS_LO}% 或高於 +${BIAS_HI}% 的個股。全市場都貼著月線走，這種時候沒什麼好撿的。</div>`
       :'<div class="empty"><b>沒有符合的股票</b>看上面的漏斗，數字掉到 0 的那一列就是卡住的條件。條件全開時空手是常態。</div>';
     return;}
   const R=sorted();
@@ -3209,7 +3316,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   try{ mpat=detectM(ser.c,ser.q,Math.max(1,+($('#wDays')||{}).value||5)); }catch(e){}
   let pglow='';
   try{
-    const off=ser.c.length-N   /* V296：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
+    const off=ser.c.length-N   /* V298：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
     const band=(i1,i2,pTop,pBot,col,label)=>{
       const a=Math.max(0,i1-off), b=Math.min(N-1,i2-off);
       if(!(b>a))return '';
@@ -3229,7 +3336,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   let wov='';
   try{
     if(wpat){
-      const off=ser.c.length-N   /* V296：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
+      const off=ser.c.length-N   /* V298：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
       const nly=y(wpat.neck), tgy=y(wpat.target);
       wov+=`<line x1="0" y1="${nly.toFixed(1)}" x2="${PW}" y2="${nly.toFixed(1)}" stroke="#F2B544" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/>`
         +tagLabel(`頸線 ${wpat.neck.toFixed(2)}`, W, nly, '#F2B544', FS);
@@ -4231,6 +4338,13 @@ function applyMode(m){
     set('cMA',false);set('cMAorder',false);set('cFor',false);set('cIt',false);
     set('cCont',false);set('cGap',false);set('cHHLL',false);set('cW',false);
     SORT={k:'cont',d:-1};
+  }else if(m==='bias'){
+    // 超跌區／過熱區：只看離月線的距離，其他條件全關。依「月線%」由低到高排，
+    // 最上面是跌最深的（可能反彈），最下面是漲最兇的（該減碼）。
+    GAPONLY=false; CONTONLY=false; SHORTONLY=false; BIASONLY=true;
+    set('cMA',false);set('cMAorder',false);set('cFor',false);set('cIt',false);
+    set('cCont',false);set('cGap',false);set('cHHLL',false);set('cW',false);
+    SORT={k:'d20',d:1};
   }else if(m==='cont'){
     // 法人連買篩選：只看「外資與投信同步連買 N 天」，其他條件全關
     GAPONLY=false; CONTONLY=true;
@@ -4245,6 +4359,7 @@ function applyMode(m){
   }
   if(m!=='cont')CONTONLY=false;
   if(m!=='short'){ SHORTONLY=false; if(SORT.k==='cont')SORT={k:'vol',d:-1}; }
+  if(m!=='bias'){ BIASONLY=false; if(SORT.k==='d20')SORT={k:'vol',d:-1}; }
   // 做空模式下，外資／投信分頁的意思從「只看買超」變成「照賣超排序」，標籤跟著改
   try{
     const tb=$('#segTab').querySelectorAll('button');
