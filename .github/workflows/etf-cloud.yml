@@ -70,18 +70,29 @@ jobs:
         run: |
           git config user.name  "etf-bot"
           git config user.email "etf-bot@users.noreply.github.com"
-          [ -d etfdata ] && git add -A etfdata
-          [ -f etf_holdings.json ] && git add etf_holdings.json
-          true
-          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
-          git commit -m "ETF 雲端資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
-          # 推不回去就重試：排程跟你手動上傳檔案撞在一起時，第一次 push 常常會被擋掉
+          # 先把這次產生的檔案另外存一份。等一下要跟遠端對齊，對齊會動到工作目錄。
+          TMP=$(mktemp -d)
+          [ -d etfdata ] && cp -a etfdata "$TMP/etfdata"
+          [ -f etf_holdings.json ] && cp -a etf_holdings.json "$TMP/"
+          OK=0
           for i in 1 2 3 4 5; do
-            if git pull --rebase origin main && git push; then
-              echo "第 $i 次推送成功"; exit 0
-            fi
-            echo "第 $i 次推送失敗，等 10 秒再試…"
-            sleep 10
+            # 不用 rebase。排程跟手動上傳會同時改到 etfdata/health.json，
+            # rebase 一遇到 add/add 衝突就卡在半途，之後每次重試都只會說「有未合併的檔案」。
+            # 改成：先跟遠端對齊，再把自己的產出蓋回去。產出一定是我們的，其他檔案一定是遠端的。
+            git rebase --abort >/dev/null 2>&1 || true
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            [ -d "$TMP/etfdata" ] && { mkdir -p etfdata; cp -a "$TMP/etfdata/." etfdata/; }
+            [ -f "$TMP/etf_holdings.json" ] && cp -a "$TMP/etf_holdings.json" .
+            git add -A etfdata >/dev/null 2>&1 || true
+            git add etf_holdings.json >/dev/null 2>&1 || true
+            if git diff --cached --quiet; then echo "沒有變動"; OK=1; break; fi
+            git commit -qm "ETF 雲端資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+            if git push origin main; then echo "第 $i 次推送成功"; OK=1; break; fi
+            echo "第 $i 次推送失敗（遠端又前進了），重新對齊後再試…"
+            sleep $((5 * i))
           done
-          echo "::error::推了 5 次都失敗，這次算出來的資料沒有存回去"
-          exit 1
+          if [ $OK -ne 1 ]; then
+            echo "::error::推了 5 次都失敗，這次算出來的資料沒有存回去"
+            exit 1
+          fi
