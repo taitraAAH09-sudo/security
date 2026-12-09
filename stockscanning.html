@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V298</title>
+<title>盤後篩選台 V299</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -558,6 +558,8 @@ table.biastbl td.n{white-space:normal;color:#7D8FB5;font-size:11px}
 table.biastbl tr.now td{background:rgba(123,162,255,.09)}
 table.biastbl tr.now td.n b{color:#fff}
 .bfoot{margin:7px 0 0;font-size:11px;color:#8296BE;line-height:1.65}
+.bskip{margin:7px 0 0;padding:7px 9px;border-radius:4px;background:rgba(224,138,60,.09);border:1px solid rgba(224,138,60,.3);font-size:11px;color:#D9A978;line-height:1.7}
+.bskip b{color:#fff}
 ol.blogic,ul.blogic{margin:0;padding-left:17px}
 ol.blogic li,ul.blogic li{margin-bottom:4px;line-height:1.65}
 .bwarn{margin:11px 0 0;padding-top:9px;border-top:1px dashed rgba(123,162,255,.22);font-size:11.5px;color:#9AACD2;line-height:1.7}
@@ -875,7 +877,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V298</span>
+    <h1>盤後篩選台</h1><span class="ver">V299</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -2209,6 +2211,16 @@ function series(s,cut){const c=[],q=[],h=[],l=[],o=[],d=[];
     o.push(s.o?s.o[i]:null);d.push(DB.dates[i]);}
   return{c,q,h,l,o,d};}
 const ma=(a,n)=>{if(a.length<n)return null;let t=0;for(let i=a.length-n;i<a.length;i++)t+=a[i];return t/n;};
+/* 這檔「最近 n 個交易日」是不是每天都有價格。
+   series() 把沒資料的日子壓掉了，所以 c 陣列是連續的、但時間上可能有洞——
+   一檔停更三週的股票，ma(c,20) 會拿跨好幾個月的 20 個點來算，月線與乖離率就是假的。
+   ds 是壓縮後對應的日期；拿它跟真正的交易日逐一比對，有一天對不上就代表有洞。 */
+function recent20(ds,cut,n){
+  n=n||20;
+  if(!ds||ds.length<n||cut<n)return false;
+  for(let k=1;k<=n;k++) if(ds[ds.length-k]!==DB.dates[cut-k])return false;
+  return true;
+}
 
 // ── 大盤／櫃買強度：從 wantgoo.com 靜態頁面直接抓現成算好的均線，看指數站上幾條均線（獨立、不影響其他） ──
 let MKTSTR={twse:null,tpex:null};
@@ -2664,13 +2676,14 @@ function run(){
   const useCont=$('#cCont').checked;
   CONT_DAYS=+$('#contDays').value||3;
   let cand=[],st={base:0,vol:0,ma:0,ord:0,cont:0,inst:0,hhll:0,w:0};let noHL=0;
-  MKT_LO15=0; MKT_HI15=0;
+  MKT_LO15=0; MKT_HI15=0; BIAS_SKIP=0;
   for(const code in DB.stocks){
     const s=DB.stocks[code],{c,q,h,l,d:ds}=series(s,cut);
     if(c.length<61)continue;
     st.base++;
-    // 全市場乖離極端檔數：要在「量」「均線」等條件過濾之前算，才代表整個市場的溫度
-    { const _m20=ma(c,20), _px=c[c.length-1];
+    // 全市場乖離極端檔數：要在「量」「均線」等條件過濾之前算，才代表整個市場的溫度。
+    // 同樣只算近 20 個交易日沒有斷過的，否則停更的股票會把這個數字灌爆（實測 610 檔裡有 356 檔有洞）。
+    if(recent20(ds,cut)){ const _m20=ma(c,20), _px=c[c.length-1];
       if(_m20>0&&_px>0){ const _b=(_px-_m20)/_m20*100;
         if(_b<-15)MKT_LO15++; else if(_b>15)MKT_HI15++; } }
     const px=c[c.length-1],prev=c[c.length-2],vol=q[q.length-1];
@@ -2721,7 +2734,13 @@ function run(){
           d20=(m20>0)?(px-m20)/m20*100:null,
           d60=(m60>0)?(px-m60)/m60*100:null;
     // 超跌／過熱模式：只留離月線太遠的兩端，中間那一大段（-10%~+15%）統計上沒有意義
-    if(BIASONLY&&!(d20!=null&&(d20<BIAS_LO||d20>BIAS_HI)))continue;
+    if(BIASONLY){
+      if(!(d20!=null&&(d20<BIAS_LO||d20>BIAS_HI)))continue;
+      // ⚠ series() 會把沒資料的日子直接壓掉，所以 ma(c,20) 拿的是「最後 20 個有價格的點」，
+      // 不是「最近 20 個交易日」。一檔停更三週的股票，它的月線是用跨好幾個月的點湊出來的，
+      // 算出來的乖離率既不是今天的、也不是真的。乖離是這個模式的全部，所以這裡必須擋掉。
+      if(!recent20(ds,cut)){ BIAS_SKIP++; continue; }
+    }
     cand.push({code,name:s.n,mkt:s.m,px,chg:prev?(px-prev)/prev*100:0,vol,ratio,r5,lamps,gap:gp,
       r30:p30?(px-p30)/p30*100:null,volTrend,near20High,hhll,wpat,
       ma10:m10,ma20:m20,ma60:m60,d10,d20,d60,
@@ -2789,6 +2808,8 @@ let BIASONLY=false;
 const BIAS_LO=-10, BIAS_HI=15;
 // 今天全市場有幾檔跌破 -15%／站上 +15%。超跌那個數字才是真正的開關，不是個股本身。
 let MKT_LO15=0, MKT_HI15=0;
+// 這次篩選裡，因為「最近 20 個交易日資料有洞」而被擋掉的檔數
+let BIAS_SKIP=0;
 /* 超跌／過熱說明條。
    回測結論（616 檔 ×145 天，買進後持有 5 天，中位數）：
      全市場 -15% 檔數 >100 → +15.2%，98% 會漲（4 天，全中）
@@ -2829,6 +2850,9 @@ function biasNote(){
        <table class="biastbl"><thead><tr><th>今日 -15% 檔數</th><th>勝率</th><th>中位</th><th>樣本</th><th></th></tr></thead><tbody>${rows}</tbody></table>
        <p class="bfoot">勝率＝買在當天收盤、<b>持有 5 天</b>後上漲的比例。樣本是 616 檔 × 145 天（2026/06~12）。
        「天」是歷史上出現過幾個交易日——<b>最上面那格只出現過 4 次</b>，樣本很小，別把 98% 當成必然。</p>
+       ${BIAS_SKIP?`<p class="bskip">🚫 已排除 <b>${BIAS_SKIP}</b> 檔：它們最近 20 個交易日的價格有斷過（停更或中間沒抓到），
+       月線是用跨好幾個月的點湊出來的，乖離率不是今天的、也不是真的。這個模式全靠乖離，所以不列。
+       要看它們請切回「一般正常篩選」，並注意那邊的月線／季線同樣會失真。</p>`:''}
      </div>
      <div class="bcol">
        <h4>這份名單的邏輯</h4>
@@ -3021,6 +3045,10 @@ function paintTable(){
     if(R.every(x=>x.i==null))dead.add('i');
     if(R.every(x=>!x.gap))dead.add('gap');
     if(R.every(x=>!x.hhll&&!x.wpat))dead.add('pat');
+    // 超跌／過熱模式：這幾欄在這裡沒有資訊量，藏起來把版面讓給真正要看的。
+    // 均線燈在超跌區必然四顆全暗、在過熱區必然四顆全亮，看了也不會改變決定；
+    // 量比／缺口／型態講的是另一套故事，跟「離月線多遠」無關。
+    if(BIASONLY)['ratio','gap','pat','lamps'].forEach(k=>dead.add(k));
   }
   let h='<table><thead><tr>'+COLS.map(([k,t])=>
     `<th data-k="${k}" class="${SORT.k===k?'on':''}" title="${(COL_TIP[k]||t).replace(/"/g,'')}${k==='ratio'?`（${VOLBASE} 日均量）`:k==='gap'?`（近 ${$('#gapDays').value} 日）`:k==='cont'?(SHORTONLY?'':`（連買 ${CONT_DAYS} 日標記）`):''}　點標題可排序">${t}${SORT.k===k?(SORT.d<0?' ▾':' ▴'):''}</th>`).join('')+'</tr></thead><tbody>';
@@ -3316,7 +3344,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   try{ mpat=detectM(ser.c,ser.q,Math.max(1,+($('#wDays')||{}).value||5)); }catch(e){}
   let pglow='';
   try{
-    const off=ser.c.length-N   /* V298：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
+    const off=ser.c.length-N   /* V299：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
     const band=(i1,i2,pTop,pBot,col,label)=>{
       const a=Math.max(0,i1-off), b=Math.min(N-1,i2-off);
       if(!(b>a))return '';
@@ -3336,7 +3364,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   let wov='';
   try{
     if(wpat){
-      const off=ser.c.length-N   /* V298：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
+      const off=ser.c.length-N   /* V299：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
       const nly=y(wpat.neck), tgy=y(wpat.target);
       wov+=`<line x1="0" y1="${nly.toFixed(1)}" x2="${PW}" y2="${nly.toFixed(1)}" stroke="#F2B544" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/>`
         +tagLabel(`頸線 ${wpat.neck.toFixed(2)}`, W, nly, '#F2B544', FS);
