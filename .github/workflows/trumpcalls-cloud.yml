@@ -2,10 +2,14 @@ name: 川普點名台 雲端自動抓
 
 on:
   schedule:
-    # 每 4 小時一次，一天 6 次（台北 00:33／04:33／08:33／12:33／16:33／20:33）
-    # 用 :33 分是為了跟 ETF 那支（:03 分）錯開
-    - cron: '33 0,4,8,12,16,20 * * *'
-  workflow_dispatch:          # Actions 頁手動按 Run workflow 也可以馬上跑一次
+    # 每小時排一次（:33 分，跟 ETF 那支的 :03 分錯開）。
+    # 注意：這不代表每小時都會真的去抓。
+    # GitHub 的 schedule 不保證準時——原本設每 4 小時一次，實測間隔卻是 12.2 與 14.1 小時，
+    # 整班被吞掉是常態。所以改成「每小時都排隊，腳本自己決定要不要做事」：
+    # 距離上次成功不到 MIN_GAP_MIN 分鐘就幾秒內結束，真的隔太久了才動手。
+    # 效果還是大約 4 小時一次，但塞車之後補得回來。
+    - cron: '33 * * * *'
+  workflow_dispatch:          # Actions 頁手動按 Run workflow 可以馬上跑一次
 
 permissions:
   contents: read              # 結果寫進 Firebase，不用改 repo
@@ -24,4 +28,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: 抓 Truth Social＋新聞，判讀後寫進 Firebase
+        env:
+          # 手動 Run workflow 時不節流，按了就一定跑；排程才看間隔。
+          # 210 分 = 3.5 小時，比目標的 4 小時略短，留點餘裕給排程漂移。
+          MIN_GAP_MIN: ${{ github.event_name == 'workflow_dispatch' && '0' || '210' }}
         run: python -u update_trumpcalls.py
