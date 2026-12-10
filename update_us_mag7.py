@@ -19,6 +19,8 @@ COS = [  # 代號, 中文名, SEC CIK
     ('GOOGL', 'Alphabet（Google）', 1652044), ('AMZN', '亞馬遜', 1018724),
     ('META', 'Meta', 1326801), ('TSLA', '特斯拉', 1318605),
 ]
+# 只抓股價、不抓季報的母公司（給「台灣供應鏈」那張圖用）：代號, 中文名, Yahoo 代號, Stooq 代號, 市場
+EXTRA = [('MU', '美光', 'MU', 'mu.us', 'US'), ('MURATA', '村田製作所', '6981.T', '6981.jp', 'JP')]
 IDX = [('SPX', 'S&P 500', '^GSPC', '^spx'), ('NDX', '那斯達克綜合', '^IXIC', '^ndq'), ('SOX', '費城半導體', '^SOX', '^sox')]
 
 UA_WEB = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'}
@@ -133,11 +135,13 @@ def yahoo(sym):
             j = json.loads(get(f'https://{host}.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=2y&interval=1d', UA_WEB))
             r = j['chart']['result'][0]
             ts = r['timestamp']
+            # 用交易所自己的時區換日期（日股用美東時間會變成前一天）
+            tz = timezone(timedelta(seconds=int((r.get('meta') or {}).get('gmtoffset', -18000))))
             adj = ((r['indicators'].get('adjclose') or [{}])[0] or {}).get('adjclose') or r['indicators']['quote'][0]['close']
             out = {}
             for t, v in zip(ts, adj):
                 if v is not None:
-                    out[datetime.fromtimestamp(t, timezone(timedelta(hours=-5))).strftime('%Y-%m-%d')] = round(v, 4)
+                    out[datetime.fromtimestamp(t, tz).strftime('%Y-%m-%d')] = round(v, 4)
             if len(out) > 50:
                 return out
         except Exception as e:  # noqa
@@ -267,6 +271,12 @@ def main():
         print(f'{code} 股價 {len(series[code] or {})} 天', flush=True)
         time.sleep(1)
 
+    for code, name, ysym, ssym, _ in EXTRA:
+        series[code] = yahoo(ysym) or stooq(ssym)
+        names[code] = name
+        print(f'{code} 股價 {len(series[code] or {})} 天', flush=True)
+        time.sleep(1)
+
     base = series.get('SPX') or next((v for v in series.values() if v), None)
     if not base:
         print('股價全部抓不到，這次不更新股價', flush=True)
@@ -330,7 +340,8 @@ def main():
         print('::warning::七家季報全部是空的，網頁上「季報」那兩塊會是空白。看上面每一家的失敗原因。', flush=True)
 
     data = {'updated': datetime.now(TPE).isoformat(timespec='minutes'), 'names': names,
-            'cos': [c for c, _, _ in COS], 'idx': [c for c, *_ in IDX], 'dates': dates, 'px': px, 'fin': fin, 'earn': earn}
+            'cos': [c for c, _, _ in COS], 'idx': [c for c, *_ in IDX],
+            'extra': [c for c, *_ in EXTRA], 'mkt': {c: m for c, *_, m in EXTRA}, 'dates': dates, 'px': px, 'fin': fin, 'earn': earn}
     json.dump(data, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print(f'完成：{len(dates)} 個交易日、{len(px)} 條線、{len(fin)} 家季報；{os.path.getsize(OUT) / 1024:.0f} KB', flush=True)
 
