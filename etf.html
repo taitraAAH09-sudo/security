@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V32</title>
+<title>ETF 成分強弱台 V33</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -156,7 +156,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V30</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V33</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -328,7 +328,8 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V32';
+const VERSION = 'V33';
+document.addEventListener('DOMContentLoaded',()=>{ const v=document.querySelector('h1 + .ver'); if(v) v.textContent=VERSION; });
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
   '0050':{date:'2026/12/04',h:'2330,台積電,59.57;2454,聯發科,6.12;2317,鴻海,2.94;2308,台達電,2.50;3711,日月光投控,2.07;1303,南亞,1.40;2383,台光電,1.40;2891,中信金,1.21;2881,富邦金,1.17;2303,聯電,1.15;3037,欣興,1.12;3017,奇鋐,0.99;2882,國泰金,0.99;2887,台新新光金,0.85;2345,智邦,0.85;2885,元大金,0.79;2382,廣達,0.77;2884,玉山金,0.69;2412,中華電,0.66;2327,國巨,0.65;2886,兆豐金,0.61;2890,永豐金,0.58;2357,華碩,0.58;3443,創意,0.58;3231,緯創,0.53;6669,緯穎,0.52;2360,致茂,0.51;2408,南亞科,0.50;2883,凱基金,0.50;3653,健策,0.48;2892,第一金,0.46;2301,光寶科,0.46;3008,大立光,0.45;2059,川湖,0.43;2880,華南金,0.42;6446,藥華藥,0.42;1216,統一,0.40;2344,華邦電,0.39;4958,臻鼎-KY,0.35;2368,金像電,0.33;3665,貿聯-KY,0.32;2395,研華,0.31;2603,長榮,0.31;5880,合庫金,0.30;2449,京元電子,0.25;7769,鴻勁,0.21;8046,南電,0.20;4904,遠傳,0.20;3045,台灣大,0.19;6505,台塑化,0.11'},
@@ -1413,7 +1414,8 @@ async function renderSC(){
   $('#scRange').innerHTML = RANGES.slice(0,3).map(([n,t])=>`<button class="sm ${n===scDays?'on':''}" data-n="${n}">${t}</button>`).join('');
   const PAR = [...U.cos, ...(U.extra||[])].filter(c=>SUPPLY[c] && U.px[c]);
   if(!PAR.includes(scPick)) scPick = PAR[0];
-  $('#scPick').innerHTML = PAR.map(c=>`<button class="sm ${c===scPick?'on':''}" data-c="${c}" style="${c===scPick?`background:${US_COLORS[c]};border-color:${US_COLORS[c]};color:#fff`:''}">${c} ${U.names[c]}</button>`).join('');
+  const lack = ['MU','MURATA'].filter(c=>!PAR.includes(c));
+  $('#scPick').innerHTML = PAR.map(c=>`<button class="sm ${c===scPick?'on':''}" data-c="${c}" style="${c===scPick?`background:${US_COLORS[c]};border-color:${US_COLORS[c]};color:#fff`:''}">${c} ${U.names[c]}</button>`).join('') + (lack.length?`<span class="muted" style="align-self:center">｜美光、村田製作所：雲端還沒抓到股價，到 GitHub Actions 跑一次「美股七巨頭」就會出現</span>`:'');
   const my = ++scBusy, list = SUPPLY[scPick];
   $('#scSum').innerHTML = '<span class="muted">讀取台股收盤中…（第一次比較久，之後會記住）</span>';
   let M;
