@@ -410,11 +410,36 @@ def translate(text):
 
 
 def main():
+    # ── 排程補跑用的節流 ──────────────────────────────────────────
+    # GitHub 的 schedule 不保證準時：這支設定每 4 小時跑一次，實測間隔卻是 12～14 小時，
+    # 整班被吞掉是常態。對策是「每小時都排，但自己判斷該不該做事」：
+    # 距離上次成功不到 MIN_GAP_MIN 分鐘就直接結束（幾秒鐘，不浪費額度），
+    # 真的隔太久了才動手。這樣就算連續幾班被跳過，下一班照樣補得回來。
+    gap_min = int(os.environ.get('MIN_GAP_MIN') or 0)
+    if gap_min > 0:
+        prev = fb_get('autoRun') or {}
+        at = prev.get('at') or 0
+        if at:
+            mins = (time.time() * 1000 - at) / 60000
+            if mins < gap_min:
+                log(f'距離上次自動更新只有 {mins:.0f} 分鐘（門檻 {gap_min} 分），這次跳過。')
+                return
+            log(f'距離上次自動更新已 {mins:.0f} 分鐘，開始跑。')
+
     cfg = fb_get('config') or {}
     ai = {}
     if isinstance(cfg, dict) and cfg.get('key'):
         ai = dict(cfg)
-        ai['key'] = str(ai['key']).strip().strip('"\'')
+        key = str(cfg['key']).strip().strip('"\'')
+        # 設定頁留著佔位字串（例如「你的API」）時，Google 會回 400 API_KEY_INVALID，
+        # 然後整支退回關鍵詞模式。與其每次都去撞一次，不如先擋下來並講清楚。
+        if len(key) < 20 or not re.fullmatch(r'[A-Za-z0-9_\-.]+', key):
+            log(f'⚠ config.key 看起來不是真的金鑰（長度 {len(key)}），先當成沒有 AI，改用關鍵詞模式。')
+            log('   去 Google AI Studio 申請 Gemini 金鑰（AIza 開頭、39 字）貼回設定就會恢復。')
+            print('::warning::Gemini 金鑰無效或仍是佔位字串，AI 判讀已停用')
+            ai = {}
+        else:
+            ai['key'] = key
     themes = parse_themes(fb_get('themes') or '')
     sources = parse_sources(fb_get('sources') or '')
     seen = fb_get('seen') or {}
