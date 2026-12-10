@@ -2,11 +2,17 @@ name: ETF 成分強弱台 雲端資料
 
 on:
   schedule:
-    - cron: '3 23 * * 1-5'   # 台灣 07:03（週二～週六）：美股七巨頭（前一晚收盤）
-    - cron: '3 8 * * 1-5'    # 台灣 16:03（週一～週五）：台股收盤
-    - cron: '3 10 * * 1-5'   # 台灣 18:03（週一～週五）：盤後篩選台（法人買賣超＋完整行情）
-    - cron: '3 11 * * 1-5'   # 台灣 19:03（週一～週五）：全部 ETF 成分股
-  workflow_dispatch:          # Actions 頁手動按 Run workflow，可以選只跑哪一項
+    # 每小時排一次。這不代表每小時都會抓資料——cloud_due.py 會先看現有資料的日期，
+    # 已經是最新的就整批跳過，整輪十幾秒結束。
+    #
+    # 為什麼不用原本的四個 cron：
+    # 以前是 `github.event.schedule == '3 23 * * 1-5'` 這樣綁死「哪一班做哪件事」，
+    # 只要那一班被 GitHub 延遲或吞掉，那件事當天就完全不會做。
+    # 2026/12/10 早上實測：四次排程全是前一天的班次遲到 12～15 小時，
+    # 07:03 的美股那班根本沒被派送，美股資料就停在 12/08 一整天。
+    # 現在改成「每小時都排隊，做不做由資料新舊決定」，任何一班補上都算數。
+    - cron: '3 * * * *'
+  workflow_dispatch:          # Actions 頁手動按 Run workflow，可以選只跑哪一項（手動不看資料新舊，按了就跑）
     inputs:
       only:
         description: '要跑哪一項'
@@ -28,32 +34,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0      # 完整歷史。預設只抓 1 層，後面 git pull --rebase 容易失敗
+          fetch-depth: 0      # 完整歷史。預設只抓 1 層，後面跟遠端對齊容易失敗
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: 看哪幾項該跑
+        id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          ONLY: ${{ inputs.only }}
+        run: python -u cloud_due.py
+
       - name: 台股收盤＋加權指數
         id: market
-        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == '台股收盤')) || github.event.schedule == '3 8 * * 1-5'
+        if: steps.due.outputs.market == 'true'
         run: python -u update_etf_market.py
         continue-on-error: true
+
       - name: 全部上市 ETF 的成分股
         id: holdings
-        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == 'ETF成分股')) || github.event.schedule == '3 11 * * 1-5'
+        if: steps.due.outputs.holdings == 'true'
         run: python -u update_etf_holdings.py
         continue-on-error: true
+
       - name: 盤後篩選台（法人買賣超＋完整行情）
         id: stockx
-        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == '盤後篩選台')) || github.event.schedule == '3 10 * * 1-5'
+        if: steps.due.outputs.stockx == 'true'
         run: python -u update_stock_x.py
         continue-on-error: true
+
       - name: 美股七巨頭（股價＋SEC 季報）
         id: mag7
-        if: (github.event_name == 'workflow_dispatch' && (inputs.only == '全部' || inputs.only == '美股七巨頭')) || github.event.schedule == '3 23 * * 1-5'
+        if: steps.due.outputs.mag7 == 'true'
         run: python -u update_us_mag7.py
         continue-on-error: true
+
       - name: 寫入健康紀錄（監控頁用）
-        if: always()
+        # 整批都跳過的時候不用記，否則每小時都寫一筆沒意義的 health.json，
+        # 還會害下面的推送步驟每小時都產生一個空 commit。
+        if: always() && steps.due.outputs.any == 'true'
         continue-on-error: true
         env:
           R_MARKET: ${{ steps.market.outcome }}
@@ -65,8 +85,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: python -u cloud_health.py
+
       - name: 有變動才存回 repo
-        if: always()
+        if: always() && steps.due.outputs.any == 'true'
         run: |
           git config user.name  "etf-bot"
           git config user.email "etf-bot@users.noreply.github.com"
