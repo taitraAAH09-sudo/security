@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V29</title>
+<title>ETF 成分強弱台 V30</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -156,7 +156,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V29</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V30</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -278,9 +278,11 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
           <button id="usRefresh" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d">⚡ 更新全部</button>
           <span style="display:inline-flex;flex-direction:column;line-height:1.35">
             <span id="usLast" class="stamp"></span>
-            <span class="stampnote">※ 美股約台灣清晨 5 點收盤，雲端每天早上 7 點抓前一晚的收盤</span>
+            <span class="stampnote">※ 美股約台灣清晨 5 點收盤。雲端每天 <b>台北 07:03</b> 自動抓前一晚的收盤（GitHub 排程，有時會延遲幾小時）。<br>
+            ※ 這顆「更新全部」是<b>重新讀取雲端那份檔案</b>，不會自己去抓美股——瀏覽器抓不到美股與 SEC，一定要等雲端跑完。雲端沒更新的話，按幾次都一樣。</span>
           </span>
         </div>
+        <div id="usStale" style="margin-top:8px"></div>
         <div class="muted" id="usInfo" style="margin-top:6px">讀取中…</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
         <div class="rangebar" id="usRange"></div>
@@ -317,7 +319,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V29';
+const VERSION = 'V30';
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
   '0050':{date:'2026/12/04',h:'2330,台積電,59.57;2454,聯發科,6.12;2317,鴻海,2.94;2308,台達電,2.50;3711,日月光投控,2.07;1303,南亞,1.40;2383,台光電,1.40;2891,中信金,1.21;2881,富邦金,1.17;2303,聯電,1.15;3037,欣興,1.12;3017,奇鋐,0.99;2882,國泰金,0.99;2887,台新新光金,0.85;2345,智邦,0.85;2885,元大金,0.79;2382,廣達,0.77;2884,玉山金,0.69;2412,中華電,0.66;2327,國巨,0.65;2886,兆豐金,0.61;2890,永豐金,0.58;2357,華碩,0.58;3443,創意,0.58;3231,緯創,0.53;6669,緯穎,0.52;2360,致茂,0.51;2408,南亞科,0.50;2883,凱基金,0.50;3653,健策,0.48;2892,第一金,0.46;2301,光寶科,0.46;3008,大立光,0.45;2059,川湖,0.43;2880,華南金,0.42;6446,藥華藥,0.42;1216,統一,0.40;2344,華邦電,0.39;4958,臻鼎-KY,0.35;2368,金像電,0.33;3665,貿聯-KY,0.32;2395,研華,0.31;2603,長榮,0.31;5880,合庫金,0.30;2449,京元電子,0.25;7769,鴻勁,0.21;8046,南電,0.20;4904,遠傳,0.20;3045,台灣大,0.19;6505,台塑化,0.11'},
@@ -1206,6 +1208,46 @@ async function loadUS(force){
   return US;
 }
 function ffill(a){ const o=[]; let l=null; for(const v of a){ if(v!=null) l=v; o.push(l); } return o; }
+
+/* ───── V30：雲端資料有沒有落後 ─────
+   「更新全部」只是重新下載雲端那份 JSON，不會自己去抓美股（瀏覽器會被 CORS 擋，
+   而且 SEC 季報也需要帶識別用的 User-Agent）。所以資料新不新，完全看 GitHub 排程有沒有跑。
+   GitHub 的 schedule 不保證準時，實測延遲過 14 小時，也可能整班被吞掉。
+   這裡算出「現在應該要有哪一天的收盤」，跟手上這份比，落後就直接講，並給手動補跑的入口。 */
+const GH_WORKFLOW_URL = 'https://github.com/taitraAAH09-sudo/security/actions/workflows/etf-cloud.yml';
+function usExpectedLast(){
+  // 以美東時間判斷：收盤 16:00 ET，留 30 分鐘給資料商，再往前找最近的平日
+  const et = new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
+  const d = new Date(et);
+  if (et.getHours() < 16 || (et.getHours() === 16 && et.getMinutes() < 30)) d.setDate(d.getDate()-1);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate()-1);
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+// 兩個日期之間隔了幾個平日（不含美國假日，只是粗估）
+function weekdaysBetween(a,b){
+  const s = new Date(a+'T00:00:00'), e = new Date(b+'T00:00:00');
+  let n = 0;
+  for (const d = new Date(s); d < e; d.setDate(d.getDate()+1)) if (d.getDay() !== 0 && d.getDay() !== 6) n++;
+  return n;
+}
+function paintUsStale(U){
+  const box = $('#usStale'); if(!box) return;
+  if(!U || !U.dates || !U.dates.length){ box.innerHTML=''; return; }
+  const have = U.dates[U.dates.length-1], want = usExpectedLast();
+  if (have >= want){
+    box.innerHTML = `<span style="display:inline-block;padding:5px 10px;border-radius:5px;background:#e8f5ec;border:1px solid #b7dfc6;color:#1b6b3a;font-size:12.5px">
+      ✅ 已經是最新的（${have.slice(5).replace('-','/')} 收盤）</span>`;
+    return;
+  }
+  const lag = weekdaysBetween(have, want);
+  box.innerHTML = `<div style="padding:9px 11px;border-radius:6px;background:#fdecec;border:1px solid #f2b8b8;color:#8a1f1f;font-size:12.5px;line-height:1.75">
+    ⚠ <b>雲端資料落後 ${lag} 個交易日</b>：手上這份停在 <b>${have.slice(5).replace('-','/')}</b>，但最近一個收盤應該是 <b>${want.slice(5).replace('-','/')}</b>。<br>
+    通常是 GitHub 排程塞車（實測延遲過 14 小時，也可能整班被跳過）。<b>按「更新全部」沒有用</b>，那只是重抓同一份舊檔。<br>
+    要馬上補：<a href="${GH_WORKFLOW_URL}" target="_blank" rel="noopener" style="color:#8a1f1f;font-weight:800;text-decoration:underline">去 GitHub 手動跑一次 ↗</a>
+    （Run workflow → only 選「美股」→ 約 1 分鐘，跑完回來按「更新全部」就會看到）。<br>
+    <span style="opacity:.8">※ 遇到美國假日（感恩節、聖誕節等）顯示落後是正常的，不用理會。</span></div>`;
+}
 async function renderUS(force){
   showBusy(force ? '更新中' : '讀取中'); busyMsg(force ? '重新讀取雲端最新的美股資料…' : '讀取美股七巨頭資料…');
   try{
@@ -1213,6 +1255,7 @@ async function renderUS(force){
     $('#usLast').innerHTML = U
       ? `📅 最新收盤資料 <b>${U.dates[U.dates.length-1].slice(5).replace('-','/')}</b><span class="stampsrc">（美股）</span>　｜　雲端更新 <b>${fmtTime(U.updated)}</b>`
       : '雲端還沒有美股資料';
+    paintUsStale(U);
     $('#usRange').innerHTML = RANGES.map(([n,t])=>`<button class="sm ${n===usDays?'on':''}" data-n="${n}">${t}</button>`).join('');
     $('#usBench').innerHTML = BENCH.map(([k,t])=>`<button class="sm ${k===usBench?'on':''}" data-k="${k}">${t}</button>`).join('');
     const others = [...document.querySelectorAll('#usSec > .card')].slice(1);
