@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V41</title>
+<title>點名台 V42</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V41</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V42</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -361,7 +361,16 @@ const fbOn = () => !!CONFIG.firebaseUrl;
 function fbURL(sub){
   if (!fbOn()) return null;
   const q = CONFIG.firebaseAuth ? "?auth=" + encodeURIComponent(CONFIG.firebaseAuth) : "";
-  return `${CONFIG.firebaseUrl.replace(/\/$/,"")}/${CONFIG.firebasePath}/${sub}.json${q}`;
+  /* V42 修正：sub 是用新聞標題／貼文 id 當 key，裡面常有 ? % 空白和中文。
+     以前直接把它塞進網址，結果：
+       ・標題裡的 ? 之後整段被當成 query string → 路徑壞掉
+       ・4_00%-4_25% 這種 % 被當成跳脫字元 → 網址非法
+     兩種都會讓 PUT 以 CORS preflight 失敗收場，而且是「無聲」的——
+     畫面照樣顯示點名數，但那幾則根本沒寫進 Firebase。
+     雲端的 Python 版本本來就有 urllib.parse.quote，只有瀏覽器這邊漏了。
+     路徑分隔用的 / 要保留，所以逐段編碼。 */
+  const path = String(sub).split("/").map(encodeURIComponent).join("/");
+  return `${CONFIG.firebaseUrl.replace(/\/$/,"")}/${CONFIG.firebasePath}/${path}.json${q}`;
 }
 async function fbGet(sub){
   const u = fbURL(sub); if (!u) return null;
@@ -426,9 +435,20 @@ function nextAuto(){
 async function showAuto(){
   let a = null; try{ a = await fbGet("autoRun"); }catch(e){}
   const n = nextAuto();
+  /* V42：GitHub 的排程不保證準時。實測這支設定每 4 小時跑一次，
+     但 12/08→12/09 之間的實際間隔是 12.2 小時與 14.1 小時，整班被吞掉是常態。
+     所以除了寫「會自動更新」，也要讓人看得出來它到底多久沒跑、該不該自己按。 */
+  let stale = "";
+  if (a && a.at){
+    const hrs = (Date.now() - a.at) / 3600000;
+    if (hrs >= 6) stale = `<div style="margin-top:6px;padding:7px 10px;border-radius:5px;background:rgba(224,110,110,.12);border:1px solid rgba(224,110,110,.45);color:#e08a8a;line-height:1.7">
+      ⚠ <b>已經 ${hrs >= 24 ? Math.floor(hrs/24) + " 天" : Math.round(hrs) + " 小時"}沒有自動更新了</b>（排程塞車，GitHub 常常延遲甚至跳過整班）。
+      <b>日期不對就自己按上面的「更新」</b>，不用等它。</div>`;
+  }
   $("#autoInfo").innerHTML = `☁ 雲端每 4 小時自動抓一次（台北 00:33／04:33／08:33／12:33／16:33／20:33），不開網頁也會跑。`
     + (a && a.text ? `上次自動：<b>${esc(a.text)}</b>，看了 ${a.read||0} 則、挑出 ${a.calls||0} 個點名（${esc(a.mode||"")}）${a.failed?`，<span style="color:var(--up)">${a.failed} 則失敗</span>`:""}。${a.aiNote?`<span style="color:var(--up)">${esc(a.aiNote)}</span>`:""}` : "")
-    + `下一次 <b>${n.at}</b>（約 ${n.left} 後）。`;
+    + `下一次 <b>${n.at}</b>（約 ${n.left} 後）。`
+    + stale;
   if (a && a.text) $("#lastRun").textContent = "上次更新 " + a.text + (LAST && !String(LAST).includes("雲端") ? "／手動 " + LAST : "");
 }
 // 網頁開著：每 10 分鐘向後台拿一次，雲端抓到新的就自己出現
