@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V300</title>
+<title>盤後篩選台 V301</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -885,7 +885,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V300</span>
+    <h1>盤後篩選台</h1><span class="ver">V301</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -3078,8 +3078,9 @@ function paintTable(){
     if(R.every(x=>!x.gap))dead.add('gap');
     if(R.every(x=>!x.hhll&&!x.wpat))dead.add('pat');
     // 超跌／過熱模式只看一件事：離月線多遠。其他欄位講的都是別套故事，留著只會分散注意力。
-    // 均線燈在超跌區必然四顆全暗、過熱區必然四顆全亮；法人買賣超跟「跌過頭會不會彈」沒有關係
-    //（實測乖離的優勢跟法人買不買無關），所以這裡一併收掉。
+    // 均線燈在超跌區必然四顆全暗、過熱區必然四顆全亮，零資訊量。
+    // ⚠ 法人那三欄是「使用者要求拿掉」，不是因為實測沒用——快取裡法人只有 6 天，
+    //   可用樣本只有 2 筆，根本驗不了它對乖離訊號有沒有加分。等法人歷史存夠再回來測。
     if(BIASONLY)['ratio','gap','pat','lamps','vol','r30','d10','d60','flee','f','i','cont'].forEach(k=>dead.add(k));
     else dead.add('pick');
   }
@@ -3213,9 +3214,12 @@ function cxAutoLine(){
     const left=at-now;
     return base+`下一次 今天 ${hm}（約 ${left>=60?Math.floor(left/60)+' 小時 '+(left%60)+' 分':left+' 分'}後）。`;
   }
-  return base+'今天這班已經跑過了；網頁開著的話 18:00～22:00 每 5 分鐘會自己再看一次。';
+  /* GitHub 的排程不保證準時，實測延遲過 12～15 小時，也可能整班被跳過。
+     所以過了時間還沒進來時，不要讓人乾等——直接講「自己按」。 */
+  return base+'今天這班已經過了時間還沒進來——GitHub 排程常常延遲，<b>不要等，直接按上面「更新並篩選」</b>。'
+    +'（網頁開著的話 18:00～22:00 每 5 分鐘也會自己再看一次。）';
 }
-function paintAutoNote(){ const el=$('#autoNote'); if(el)el.textContent=cxAutoLine(); }
+function paintAutoNote(){ const el=$('#autoNote'); if(el)el.innerHTML=cxAutoLine(); }
 setInterval(paintAutoNote,60*1000);
 
 function paintStrip(){
@@ -3378,7 +3382,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   try{ mpat=detectM(ser.c,ser.q,Math.max(1,+($('#wDays')||{}).value||5)); }catch(e){}
   let pglow='';
   try{
-    const off=ser.c.length-N   /* V300：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
+    const off=ser.c.length-N   /* V301：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */;
     const band=(i1,i2,pTop,pBot,col,label)=>{
       const a=Math.max(0,i1-off), b=Math.min(N-1,i2-off);
       if(!(b>a))return '';
@@ -3398,7 +3402,7 @@ function chartSVG(ser,n,W0,H0x,wpat,plan){
   let wov='';
   try{
     if(wpat){
-      const off=ser.c.length-N   /* V300：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
+      const off=ser.c.length-N   /* V301：C 已切成 N 根，拿它算位移永遠是 0，型態會畫錯位置 */, toX=gi=>((gi-off)*bw+bw/2);
       const nly=y(wpat.neck), tgy=y(wpat.target);
       wov+=`<line x1="0" y1="${nly.toFixed(1)}" x2="${PW}" y2="${nly.toFixed(1)}" stroke="#F2B544" stroke-width="1" stroke-dasharray="5 3" opacity=".85"/>`
         +tagLabel(`頸線 ${wpat.neck.toFixed(2)}`, W, nly, '#F2B544', FS);
