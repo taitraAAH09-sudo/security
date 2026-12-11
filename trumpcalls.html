@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V43</title>
+<title>點名台 V44</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V43</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V44</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -361,7 +361,7 @@ const fbOn = () => !!CONFIG.firebaseUrl;
 function fbURL(sub){
   if (!fbOn()) return null;
   const q = CONFIG.firebaseAuth ? "?auth=" + encodeURIComponent(CONFIG.firebaseAuth) : "";
-  /* V43 修正：sub 是用新聞標題／貼文 id 當 key，裡面常有 ? % 空白和中文。
+  /* V44 修正：sub 是用新聞標題／貼文 id 當 key，裡面常有 ? % 空白和中文。
      以前直接把它塞進網址，結果：
        ・標題裡的 ? 之後整段被當成 query string → 路徑壞掉
        ・4_00%-4_25% 這種 % 被當成跳脫字元 → 網址非法
@@ -414,12 +414,12 @@ async function boot(){
     showAuto();
     if (s && typeof s === "object") SEEN = { ...SEEN, ...s };
     cache(); render();
-    if (!AI.key){ dot("bad","AI 未設定"); setStatus("後台 /config 沒有 AI key，無法判讀。V43 不再用關鍵詞比對，請先設定 key（aistudio.google.com → Get API key）。", true); return; }
+    if (!AI.key){ dot("bad","AI 未設定"); setStatus("後台 /config 沒有 AI key，無法判讀。V44 不再用關鍵詞比對，請先設定 key（aistudio.google.com → Get API key）。", true); return; }
     dot("", "驗證 AI…");
     try{
       await callAI("Reply with the single word OK.", undefined);
       dot("on", `AI 判讀・${AI.model}`);
-    }catch(e){ AI.key = ""; dot("bad","AI 無法使用"); setStatus("AI 驗證失敗，目前不會判讀任何貼文（V43 已移除關鍵詞比對）。" + e.message, true); }
+    }catch(e){ AI.key = ""; dot("bad","AI 無法使用"); setStatus("AI 驗證失敗，目前不會判讀任何貼文（V44 已移除關鍵詞比對）。" + e.message, true); }
   }catch(e){ dot("bad","後台連線失敗"); setStatus(e.message, true); }
 }
 
@@ -435,7 +435,7 @@ function nextAuto(){
 async function showAuto(){
   let a = null; try{ a = await fbGet("autoRun"); }catch(e){}
   const n = nextAuto();
-  /* V43：GitHub 的排程不保證準時。實測這支設定每 4 小時跑一次，
+  /* V44：GitHub 的排程不保證準時。實測這支設定每 4 小時跑一次，
      但 12/08→12/09 之間的實際間隔是 12.2 小時與 14.1 小時，整班被吞掉是常態。
      所以除了寫「會自動更新」，也要讓人看得出來它到底多久沒跑、該不該自己按。 */
   let stale = "";
@@ -1232,7 +1232,7 @@ Return JSON only, no prose, no code fences:
 function aiErrMsg(status, body, who){
   const b = String(body||"");
   if (/API key not valid|API_KEY_INVALID|invalid_api_key|Incorrect API key/i.test(b))
-    return `${who} 說這把 key 無效。請確認後台 /config 的 key 是 Google AI Studio 申請的（aistudio.google.com → Get API key），不是 Firebase 專案設定裡那組 apiKey。`;
+    return `${who} 說這把 key 無效。請確認後台 /config 的 key 是 Google AI Studio 申請的（aistudio.google.com → API Keys；新版 key 是 AQ. 開頭，舊版是 AIza 開頭，兩種都可以），不是 Firebase 專案設定裡那組 apiKey，也不要多貼空白或引號。`;
   if (status === 403) return `${who} 拒絕存取（403）。可能是 key 沒開啟 Generative Language API，或設了 referrer 限制擋掉這個網域。`;
   if (status === 429) return `${who} 額度用完或請求太密集（429），等一下再試，或把「抓最近」天數調小。`;
   if (/model.*not found|is not supported/i.test(b))
@@ -1241,8 +1241,8 @@ function aiErrMsg(status, body, who){
 }
 async function callAI(p, signal){
   if (AI.provider === "gemini"){
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(AI.model)}:generateContent?key=${encodeURIComponent(AI.key)}`;
-    const res = await fetch(url, { method:"POST", signal, headers:{"Content-Type":"application/json"},
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(AI.model)}:generateContent`;
+    const res = await fetch(url, { method:"POST", signal, headers:{"Content-Type":"application/json","x-goog-api-key":AI.key},
       body: JSON.stringify({ contents:[{ role:"user", parts:[{ text:p }] }], generationConfig:{ temperature:0.2, responseMimeType:"application/json" } }) });
     if (!res.ok) throw new Error(aiErrMsg(res.status, await res.text(), "Gemini"));
     const j = await res.json();
@@ -1261,7 +1261,7 @@ function parseJSON(t){
   return JSON.parse(a >= 0 ? s.slice(a, b+1) : s);
 }
 async function analyzePost(p, signal){
-  if (!AI.key) throw new Error("AI 沒有啟用（key 無效或沒設定），V43 不再用關鍵詞比對。請先修好後台 /config 的 key。");
+  if (!AI.key) throw new Error("AI 沒有啟用（key 無效或沒設定），V44 不再用關鍵詞比對。請先修好後台 /config 的 key。");
   const isTrump = (p.person || "川普") === "川普" && p.kind !== "news";
   const out = parseJSON(await callAI(isTrump ? buildPrompt(p.text) : buildNewsPrompt(p.text, p), signal));
   const arr = Array.isArray(out?.calls) ? out.calls : [];
@@ -1432,7 +1432,7 @@ $("#pasteRun").onclick = async () => {
     return;
   }
   if (!AI.key){ setStatus("AI 沒有啟用，無法解析貼上的內容。請先修好後台 /config 的 key。", true); return; }
-  // V43：整批貼上交給 AI 切成一則一則，再逐則讀懂；不靠格式、不靠關鍵詞
+  // V44：整批貼上交給 AI 切成一則一則，再逐則讀懂；不靠格式、不靠關鍵詞
   CTL = new AbortController();
   $("#pasteRun").disabled = true; $("#stop").hidden = false; $("#stop").onclick = () => CTL.abort();
   let posts = [];
