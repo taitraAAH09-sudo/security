@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V46</title>
+<title>點名台 V47</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V46</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V47</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -221,7 +221,7 @@ a.btn{text-decoration:none;display:inline-block}
    後台設定：只改這一段。其餘不用動。
    1. firebaseUrl 填你的 Realtime Database 網址。
    2. AI 的 key 不要寫在這裡（這是公開網頁），放 Firebase：
-      /<firebasePath>/config = {"provider":"gemini","model":"gemini-2.5-flash","key":"你的key"}
+      /<firebasePath>/config = {"provider":"gemini","model":"gemini-3.8-flash","key":"你的key"}
       provider 可填 gemini 或 openai；openai 時再加 "baseUrl"。
    3. 概念股對照表放 Firebase：/<firebasePath>/themes （純文字，一行一個主題）
       格式：主題 | 觸發關鍵詞,逗號分隔 | 2330 台積電;2303 聯電
@@ -247,7 +247,7 @@ const FEED = "https://www.trumpstruth.org/feed";
 const VERDICT = { bull:"多", bear:"空", neutral:"中性" };
 const LS_CACHE = "trumpcalls.cache.v3";
 const safeKey = s => String(s).replace(/[.#$\[\]\/]/g, "_").slice(0, 160);
-let AI = { provider:"gemini", model:"gemini-2.5-flash", key:"", baseUrl:"https://api.openai.com/v1" };
+let AI = { provider:"gemini", model:"gemini-3.8-flash", key:"", baseUrl:"https://api.openai.com/v1" };
 
 /* ---------- 內建預設對照表（Firebase 沒有時才用） ---------- */
 const DEFAULT_THEMES = `#v5
@@ -400,7 +400,7 @@ async function boot(){
     if (cfg && cfg.key){
       AI = { ...AI, ...cfg };
       AI.key = String(AI.key).trim().replace(/^["']|["']$/g, "");
-      AI.model = String(AI.model || "gemini-2.5-flash").trim();
+      AI.model = String(AI.model || "gemini-3.8-flash").trim();
     }
     if (typeof th === "string" && th.trim()){
       if (!th.includes("#v5")){
@@ -1236,16 +1236,31 @@ function aiErrMsg(status, body, who){
     return `${who} 說這把 key 無效。請確認後台 /config 的 key 是 Google AI Studio 申請的（aistudio.google.com → API Keys；新版 key 是 AQ. 開頭，舊版是 AIza 開頭，兩種都可以），不是 Firebase 專案設定裡那組 apiKey，也不要多貼空白或引號。`;
   if (status === 403) return `${who} 拒絕存取（403）。可能是 key 沒開啟 Generative Language API，或設了 referrer 限制擋掉這個網域。`;
   if (status === 429) return `${who} 額度用完或請求太密集（429），等一下再試，或把「抓最近」天數調小。`;
+  if (/no longer available/i.test(b))
+    return `${who} 說這個模型已經停用（Google 關掉舊模型，新申請的 key 不能用）。到後台 /config 把 model 改成 gemini-3.8-flash。`;
   if (/model.*not found|is not supported/i.test(b))
-    return `${who} 找不到這個模型。到後台 /config 把 model 換成可用的，例如 gemini-2.5-flash。`;
+    return `${who} 找不到這個模型。到後台 /config 把 model 換成可用的，例如 gemini-3.8-flash。`;
   return `${who} ${status}：${b.slice(0,160)}`;
 }
 async function callAI(p, signal){
   if (AI.provider === "gemini"){
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(AI.model)}:generateContent`;
     const res = await fetch(url, { method:"POST", signal, headers:{"Content-Type":"application/json","x-goog-api-key":AI.key},
-      body: JSON.stringify({ contents:[{ role:"user", parts:[{ text:p }] }], generationConfig:{ temperature:0.2, responseMimeType:"application/json" } }) });
-    if (!res.ok) throw new Error(aiErrMsg(res.status, await res.text(), "Gemini"));
+      body: JSON.stringify({ contents:[{ role:"user", parts:[{ text:String(p) }] }], generationConfig:{ temperature:0.2, responseMimeType:"application/json" } }) });
+    if (!res.ok){
+      const body = await res.text();
+      /* V47：Google 會把舊模型關掉，錯誤訊息裡會寫「請改用 models/xxx」。
+         照它建議的換過去重試一次，並寫回後台 /config，雲端自動抓也一起跟著換。 */
+      const sug = res.status === 404 && !p.__retried && (body.match(/use models\/([\w.\-]+)/i) || [])[1];
+      if (sug && sug !== AI.model){
+        const old = AI.model; AI.model = sug;
+        fbPut("config/model", sug).catch(()=>{});
+        console.warn(`模型 ${old} 已停用，自動改用 ${sug}`);
+        const s2 = new String(p); s2.__retried = true;
+        return await callAI(s2, signal);
+      }
+      throw new Error(aiErrMsg(res.status, body, "Gemini"));
+    }
     const j = await res.json();
     return j?.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("") || "";
   }
@@ -1281,7 +1296,7 @@ async function ensureAI(){
     if (!cfg || !cfg.key){ dot("bad","AI 未設定"); setStatus("後台讀不到 key。請確認 Firebase 路徑是 PRESS_KIT/trumpcalls/trumpcalls/config，裡面有 key、model、provider 三個欄位。", true); return false; }
     AI = { ...AI, ...cfg };
     AI.key = String(AI.key).trim().replace(/^["']|["']$/g, "");
-    AI.model = String(AI.model || "gemini-2.5-flash").trim();
+    AI.model = String(AI.model || "gemini-3.8-flash").trim();
     k = AI.key;
     const kp = keyProblem(k);
     if (kp){ AI.key = ""; dot("bad","AI key 沒填"); setStatus(kp, true); return false; }
