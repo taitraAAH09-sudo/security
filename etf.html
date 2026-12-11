@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V34</title>
+<title>ETF 成分強弱台 V35</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -156,7 +156,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V34</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V35</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -328,7 +328,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V34';
+const VERSION = 'V35';
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.querySelector('h1 + .ver'); if(v) v.textContent=VERSION; });
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
@@ -814,7 +814,7 @@ function analyze(etf, holdings, prices, mktP, etfP, win){
   const trend = wNow - wPrev;
   if(Math.abs(trend)>=8) why.push(`跑贏權重比 5 天前${trend>0?'增加':'減少'} ${Math.abs(trend).toFixed(0)} 個百分點（${trend>0?'正在轉強':'正在轉弱'}）`);
   let level, title, tag;
-  if(score>=2){ level='good'; title='優勢'; tag='成分股整體強過大盤，可以留意'; }
+  if(score>=2){ level='good'; title='優勢'; tag='成分股整體強過大盤'; }
   else if(score<=-2){ level='bad'; title='劣勢'; tag='成分股普遍輸大盤，暫時別碰'; }
   else { level='mid'; title='中性'; tag = (rsChg5<0 && trend<0) ? '沒有明顯優勢，而且正在轉弱，先觀望' : (rsChg5>0 && trend>0) ? '還不夠強，但正在轉強，可以放觀察名單' : '沒有明顯優勢，先觀望'; }
   // ---- ETF 本身的位置（用全部可用的歷史，不只畫面期間）----
@@ -901,6 +901,13 @@ function advise(R){
     line = weakIn ? '價格跌破月線，裡面多數成分股也在輸大盤，跌勢還沒止住。' : '價格跌破月線、月線往下彎，趨勢偏空。';
     watch.push(`等重新站上月線 ${px(P.ma20*k)} 元`);
     watch.push('而且「跑贏大盤權重」回到 50% 以上，才算轉強');
+  } else if(P.ma20 && P.ma60 && P.close<P.ma60 && P.ma20<P.ma60){
+    // V35：空頭排列（價格在季線下、月線也在季線下）。只是站上月線，頂多算反彈，不能算盤整
+    cls='bear'; title='空頭中的反彈，先別追';
+    line = `價格仍在季線下方 ${f(-P.b60)}、月線也在季線之下，大趨勢還是偏空；目前只是站上月線的反彈，還沒翻多。`
+         + (strongIn ? '成分股比大盤強，反彈有一點支撐，但趨勢沒改前不算轉強。' : '');
+    watch.push(`站回季線 ${px(P.ma60*k)} 元，而且「跑贏大盤權重」維持 50% 以上 → 才算轉多`);
+    watch.push(`再跌破月線 ${px(P.ma20*k)} 元 → 反彈結束，回到偏空`);
   } else if(trendUp && hot){
     cls='hot'; title='漲太高了，別追';
     line = `趨勢向上，但離均線太遠（${P.b60>=0.08?'季線乖離 '+f(P.b60):P.b20>=0.05?'月線乖離 '+f(P.b20):'RSI '+P.rsi.toFixed(0)}），現在進場容易買在短線高點。` + (narrow?'而且只剩少數權值股在撐，要更小心。':'');
@@ -920,7 +927,7 @@ function advise(R){
     cls='wait'; title='盤整中，先觀望';
     line = '價格在均線附近來回，方向還不明確。';
     watch.push(`站穩月線 ${px(P.ma20*k)} 元且月線翻揚 → 轉多`);
-    watch.push(`跌破季線 ${px(P.ma60*k)} 元 → 轉空`);
+    watch.push(P.close>=P.ma60 ? `跌破季線 ${px(P.ma60*k)} 元 → 轉空` : `站回季線 ${px(P.ma60*k)} 元 → 才算轉強`);
   }
   // 溫度計：用季線乖離 −15%～+15%
   const g = Math.max(0, Math.min(100, ((P.b60??0)+0.15)/0.30*100));
@@ -1038,15 +1045,16 @@ function render(R){
         <div><b>接下來看什麼</b><ul>${A.watch.map(w=>`<li>${w}</li>`).join('')}</ul>
           <div style="margin-top:10px"><b>位置溫度計</b>（ETF 跟季線的距離）</div>
           <div class="gauge"><b style="left:${A.g}%"></b></div>
-          <div class="gauge-l"><span>偏低 −15%</span><span>季線</span><span>過熱 +15%</span></div></div>
+          <div class="gauge-l"><span>偏低 −15%</span><span>季線</span><span>過熱 +15%</span></div>
+          <div class="muted" style="font-size:11.5px;margin-top:2px">只代表離季線多遠，偏低不等於可以買。</div></div>
       </div>
       <div class="muted" style="margin-top:8px">這是依均線、乖離、RSI 與成分股強弱的機械式判讀，給你參考方向用，不是投資建議；我不是財務顧問，進出場請自己判斷。</div>
     </div>` : '<div class="muted">ETF 本身的股價抓不到，無法判斷位置高低，只顯示成分股強弱。</div>';
-  $('#verdict').innerHTML = `<div class="verdict ${R.level}"><div><div class="muted">${R.etf}${nm} 目前</div><div class="big">${R.title}</div><div class="tag">${R.tag}</div></div><ul>${R.why.map(w=>`<li>${w}</li>`).join('')}</ul></div>`;
+  $('#verdict').innerHTML = `<div class="verdict ${R.level}"><div><div class="muted">${R.etf}${nm} 成分股強弱</div><div class="big">${R.title}</div><div class="tag">${R.tag}</div></div><ul>${R.why.map(w=>`<li>${w}</li>`).join('')}</ul></div>`;
   const etfR = R.main[R.main.length-1]/100-1, mR = R.mktIdx[R.mktIdx.length-1]/100-1;
   $('#kpis').innerHTML = [
-    [`${R.etf} 期間漲跌`, pct(etfR), R.etfIdx?'ETF 市價（還原權息）':'成分加權估算', cls(etfR)],
-    ['大盤期間漲跌', pct(mR), '加權指數', cls(mR)],
+    [`${R.etf} 期間漲跌（${R.dates.length-1} 日）`, pct(etfR), R.etfIdx?'ETF 市價（還原權息）':'成分加權估算', cls(etfR)],
+    [`大盤期間漲跌（${R.dates.length-1} 日）`, pct(mR), '加權指數', cls(mR)],
     ['近 20 日跑贏大盤權重', R.wNow.toFixed(0)+'%', '50% 為分水嶺', ''],
     ['站上月線權重', R.aNow.toFixed(0)+'%', '50% 為分水嶺', ''],
     ['分析覆蓋', R.stocks.length+' 檔', `占權重 ${R.coverage.toFixed(1)}%${R.missing?`，${R.missing} 檔沒資料`:''}｜成分：${holdSrc}`, ''],
@@ -1223,7 +1231,7 @@ function ffill(a){ const o=[]; let l=null; for(const v of a){ if(v!=null) l=v; o
    「更新全部」只是重新下載雲端那份 JSON，不會自己去抓美股（瀏覽器會被 CORS 擋，
    而且 SEC 季報也需要帶識別用的 User-Agent）。所以資料新不新，完全看 GitHub 排程有沒有跑。
    GitHub 的 schedule 不保證準時，實測延遲過 14 小時，也可能整班被吞掉。
-   這裡算出「現在應該要有哪一天的收盤」，跟手上這份比，落後就如實告知（V34：只告知，不要求使用者去手動處理）。 */
+   這裡算出「現在應該要有哪一天的收盤」，跟手上這份比，落後就如實告知（V35：只告知，不要求使用者去手動處理）。 */
 function usExpectedLast(){
   // 以美東時間判斷：收盤 16:00 ET，留 30 分鐘給資料商，再往前找最近的平日
   const et = new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
