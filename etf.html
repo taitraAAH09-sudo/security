@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V33</title>
+<title>ETF 成分強弱台 V34</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -156,7 +156,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V33</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V34</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -279,7 +279,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
           <span style="display:inline-flex;flex-direction:column;line-height:1.35">
             <span id="usLast" class="stamp"></span>
             <span class="stampnote">※ 美股約台灣清晨 5 點收盤。雲端每天 <b>台北 07:03</b> 自動抓前一晚的收盤（GitHub 排程，有時會延遲幾小時）。<br>
-            ※ 這顆「更新全部」是<b>重新讀取雲端那份檔案</b>，不會自己去抓美股——瀏覽器抓不到美股與 SEC，一定要等雲端跑完。雲端沒更新的話，按幾次都一樣。</span>
+            ※ 「更新全部」會重新讀取雲端最新的資料檔；美股資料由雲端排程每天自動更新。</span>
           </span>
         </div>
         <div id="usStale" style="margin-top:8px"></div>
@@ -328,7 +328,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V33';
+const VERSION = 'V34';
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.querySelector('h1 + .ver'); if(v) v.textContent=VERSION; });
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
@@ -746,7 +746,7 @@ function showDataInfo(){
   if(!DATA){ el.innerHTML = '股價直接從證交所／櫃買抓（不經代理）。⚠ 還沒讀到 GitHub 每日成分檔（etf_holdings.json），目前只有內建的幾檔能分析。'; return; }
   const age = (Date.now() - new Date(DATA.updated).getTime())/864e5;
   el.innerHTML = `📦 成分股：GitHub 每天自動更新，共 ${Object.keys(DATA.etfs).length} 檔 ETF（${fmtTime(DATA.updated)}）｜股價：證交所／櫃買直連`
-    + (age>4 ? `　<b style="color:#b3261e">⚠ 成分檔已經 ${Math.floor(age)} 天沒更新，請到 GitHub 的 Actions 頁看排程</b>` : '');
+    + (age>4 ? `　<b style="color:#b3261e">⚠ 成分檔已經 ${Math.floor(age)} 天沒更新，目前顯示的是舊資料</b>` : '');
   $('#etfList').innerHTML = Object.entries(DATA.etfs).map(([c,e])=>`<option value="${c}">${c} ${e.name||''}</option>`).join('');
 }
 function seriesFromData(arr, last){
@@ -1223,8 +1223,7 @@ function ffill(a){ const o=[]; let l=null; for(const v of a){ if(v!=null) l=v; o
    「更新全部」只是重新下載雲端那份 JSON，不會自己去抓美股（瀏覽器會被 CORS 擋，
    而且 SEC 季報也需要帶識別用的 User-Agent）。所以資料新不新，完全看 GitHub 排程有沒有跑。
    GitHub 的 schedule 不保證準時，實測延遲過 14 小時，也可能整班被吞掉。
-   這裡算出「現在應該要有哪一天的收盤」，跟手上這份比，落後就直接講，並給手動補跑的入口。 */
-const GH_WORKFLOW_URL = 'https://github.com/taitraAAH09-sudo/security/actions/workflows/etf-cloud.yml';
+   這裡算出「現在應該要有哪一天的收盤」，跟手上這份比，落後就如實告知（V34：只告知，不要求使用者去手動處理）。 */
 function usExpectedLast(){
   // 以美東時間判斷：收盤 16:00 ET，留 30 分鐘給資料商，再往前找最近的平日
   const et = new Date(new Date().toLocaleString('en-US',{timeZone:'America/New_York'}));
@@ -1251,12 +1250,10 @@ function paintUsStale(U){
     return;
   }
   const lag = weekdaysBetween(have, want);
-  box.innerHTML = `<div style="padding:9px 11px;border-radius:6px;background:#fdecec;border:1px solid #f2b8b8;color:#8a1f1f;font-size:12.5px;line-height:1.75">
-    ⚠ <b>雲端資料落後 ${lag} 個交易日</b>：手上這份停在 <b>${have.slice(5).replace('-','/')}</b>，但最近一個收盤應該是 <b>${want.slice(5).replace('-','/')}</b>。<br>
-    通常是 GitHub 排程塞車（實測延遲過 14 小時，也可能整班被跳過）。<b>按「更新全部」沒有用</b>，那只是重抓同一份舊檔。<br>
-    要馬上補：<a href="${GH_WORKFLOW_URL}" target="_blank" rel="noopener" style="color:#8a1f1f;font-weight:800;text-decoration:underline">去 GitHub 手動跑一次 ↗</a>
-    （Run workflow → only 選「美股」→ 約 1 分鐘，跑完回來按「更新全部」就會看到）。<br>
-    <span style="opacity:.8">※ 遇到美國假日（感恩節、聖誕節等）顯示落後是正常的，不用理會。</span></div>`;
+  box.innerHTML = `<div style="padding:8px 11px;border-radius:6px;background:#fff7e6;border:1px solid #f0d9a8;color:#7a5a12;font-size:12.5px;line-height:1.75">
+    ⏳ <b>最新一天的收盤還沒進來</b>：目前顯示到 <b>${have.slice(5).replace('-','/')}</b>（落後 ${lag} 個交易日），最近一個收盤是 <b>${want.slice(5).replace('-','/')}</b>。<br>
+    雲端排程跑完會自動補上，下次打開就是新的；現在看到的數字仍可正常參考。<br>
+    <span style="opacity:.8">※ 遇到美國假日（感恩節、聖誕節等）顯示落後是正常的。</span></div>`;
 }
 async function renderUS(force){
   showBusy(force ? '更新中' : '讀取中'); busyMsg(force ? '重新讀取雲端最新的美股資料…' : '讀取美股七巨頭資料…');
@@ -1270,7 +1267,7 @@ async function renderUS(force){
     $('#usBench').innerHTML = BENCH.map(([k,t])=>`<button class="sm ${k===usBench?'on':''}" data-k="${k}">${t}</button>`).join('');
     const others = [...document.querySelectorAll('#usSec > .card')].slice(1);
     if(!U){ others.forEach(c=>c.style.display='none'); $('#usSum').innerHTML='';
-      $('#usInfo').innerHTML = '<b style="color:#b3261e">雲端還沒有美股資料。</b>要等 GitHub 排程跑過「美股七巨頭」那一步才會有（每天早上 7 點自動抓，或到 Actions 手動 Run workflow，美股約 1 分鐘）。'; return; }
+      $('#usInfo').innerHTML = '<b style="color:#b3261e">美股資料還在準備中。</b>雲端每天台北早上 7 點會自動抓取，資料進來後這裡就會自動顯示。'; return; }
     others.forEach(c=>c.style.display='');
     $('#usInfo').textContent = '';
     const N = U.dates.length, st = Math.max(0, N-1-usDays), L = U.dates.slice(st);
@@ -1415,7 +1412,7 @@ async function renderSC(){
   const PAR = [...U.cos, ...(U.extra||[])].filter(c=>SUPPLY[c] && U.px[c]);
   if(!PAR.includes(scPick)) scPick = PAR[0];
   const lack = ['MU','MURATA'].filter(c=>!PAR.includes(c));
-  $('#scPick').innerHTML = PAR.map(c=>`<button class="sm ${c===scPick?'on':''}" data-c="${c}" style="${c===scPick?`background:${US_COLORS[c]};border-color:${US_COLORS[c]};color:#fff`:''}">${c} ${U.names[c]}</button>`).join('') + (lack.length?`<span class="muted" style="align-self:center">｜美光、村田製作所：雲端還沒抓到股價，到 GitHub Actions 跑一次「美股七巨頭」就會出現</span>`:'');
+  $('#scPick').innerHTML = PAR.map(c=>`<button class="sm ${c===scPick?'on':''}" data-c="${c}" style="${c===scPick?`background:${US_COLORS[c]};border-color:${US_COLORS[c]};color:#fff`:''}">${c} ${U.names[c]}</button>`).join('') + (lack.length?`<span class="muted" style="align-self:center">｜美光、村田製作所：雲端還沒抓到股價，雲端排程跑過後會自動出現</span>`:'');
   const my = ++scBusy, list = SUPPLY[scPick];
   $('#scSum').innerHTML = '<span class="muted">讀取台股收盤中…（第一次比較久，之後會記住）</span>';
   let M;
@@ -1483,7 +1480,7 @@ renderChips();
   await loadData();
   const C = await loadCloud();
   $('#cloudInfo').innerHTML = C
-    ? (C.stale ? `<b style="color:#b3261e">⚠ 雲端收盤資料已經超過 5 天沒更新（${fmtTime(C.updated)}），改直接連證交所；請到 GitHub 的 Actions 頁看排程</b>`
+    ? (C.stale ? `<b style="color:#b3261e">⚠ 雲端收盤資料已經超過 5 天沒更新（${fmtTime(C.updated)}），改直接連證交所取得資料</b>`
                : `☁ 雲端收盤資料：${C.days.size} 個交易日，更新到 ${fmtTime(C.updated)}——換電腦開也不用重抓`)
     : '☁ 還沒讀到雲端收盤資料（etfdata/），目前每台電腦要自己從證交所抓。';
   refreshStatus();
