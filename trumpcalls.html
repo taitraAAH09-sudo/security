@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V42</title>
+<title>點名台 V43</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V42</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V43</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -180,8 +180,8 @@ a.btn{text-decoration:none;display:inline-block}
     <progress id="prog" max="100" value="0" hidden></progress>
     <div class="status" id="status"></div>
     <div id="pasteWrap" hidden style="margin-top:12px">
-      <p class="hint" style="margin:0 0 6px">貼網址就幫你去抓（新聞文章、貼文頁都可以），或直接整頁複製貼進來。抓取失敗時用複製貼上一定會通。</p>
-      <textarea id="pasteText" placeholder="兩種都行：直接貼網址（一行一個，可多個），或整頁複製的內容"></textarea>
+      <p class="hint" style="margin:0 0 6px">每天把川普的貼文整批複製貼上來就好：AI 會自己切開並判讀，不再用關鍵詞比對。也可以貼網址幫你去抓。</p>
+      <textarea id="pasteText" placeholder="把川普今天的貼文整批貼上（不用整理格式、不用有時間）。AI 會自己切成一則一則並讀懂；也可以貼網址，一行一個"></textarea>
       <div class="bar" style="margin:8px 0 0">
         <label class="f">誰講的<select id="pasteWho"></select></label>
         <button class="btn primary" id="pasteRun">解析並寫入</button>
@@ -232,7 +232,7 @@ const CONFIG = {
   firebasePath: "PRESS_KIT/trumpcalls/trumpcalls",
   firebaseAuth: "",                // 規則需要驗證時才填
   proxy: "auto",                   // auto / direct / allorigins / corsproxy / jina
-  maxPosts: 25,                    // 「改用貼上」一次最多判讀幾則
+  maxPosts: 60,                    // 「改用貼上」一次最多判讀幾則
   // 每次「更新」各來源的判讀名額：三大主角優先，官員每人幾則，一般新聞合計幾則
   quota: { "川普":15, "馬斯克":8, "黃仁勳":8 },
   perOfficial: 3,
@@ -361,7 +361,7 @@ const fbOn = () => !!CONFIG.firebaseUrl;
 function fbURL(sub){
   if (!fbOn()) return null;
   const q = CONFIG.firebaseAuth ? "?auth=" + encodeURIComponent(CONFIG.firebaseAuth) : "";
-  /* V42 修正：sub 是用新聞標題／貼文 id 當 key，裡面常有 ? % 空白和中文。
+  /* V43 修正：sub 是用新聞標題／貼文 id 當 key，裡面常有 ? % 空白和中文。
      以前直接把它塞進網址，結果：
        ・標題裡的 ? 之後整段被當成 query string → 路徑壞掉
        ・4_00%-4_25% 這種 % 被當成跳脫字元 → 網址非法
@@ -414,12 +414,12 @@ async function boot(){
     showAuto();
     if (s && typeof s === "object") SEEN = { ...SEEN, ...s };
     cache(); render();
-    if (!AI.key){ dot("on","關鍵詞模式"); return; }
+    if (!AI.key){ dot("bad","AI 未設定"); setStatus("後台 /config 沒有 AI key，無法判讀。V43 不再用關鍵詞比對，請先設定 key（aistudio.google.com → Get API key）。", true); return; }
     dot("", "驗證 AI…");
     try{
       await callAI("Reply with the single word OK.", undefined);
       dot("on", `AI 判讀・${AI.model}`);
-    }catch(e){ AI.key = ""; dot("on","關鍵詞模式"); setStatus("AI key 無效，已改用關鍵詞比對。" + e.message); }
+    }catch(e){ AI.key = ""; dot("bad","AI 無法使用"); setStatus("AI 驗證失敗，目前不會判讀任何貼文（V43 已移除關鍵詞比對）。" + e.message, true); }
   }catch(e){ dot("bad","後台連線失敗"); setStatus(e.message, true); }
 }
 
@@ -435,7 +435,7 @@ function nextAuto(){
 async function showAuto(){
   let a = null; try{ a = await fbGet("autoRun"); }catch(e){}
   const n = nextAuto();
-  /* V42：GitHub 的排程不保證準時。實測這支設定每 4 小時跑一次，
+  /* V43：GitHub 的排程不保證準時。實測這支設定每 4 小時跑一次，
      但 12/08→12/09 之間的實際間隔是 12.2 小時與 14.1 小時，整班被吞掉是常態。
      所以除了寫「會自動更新」，也要讓人看得出來它到底多久沒跑、該不該自己按。 */
   let stale = "";
@@ -1167,7 +1167,7 @@ Return JSON only, no prose, no code fences:
     const d = x.date ? new Date(x.date) : new Date(NaN);
     return { id: safeKey(x.id ? "ts" + x.id : "ai-" + (x.date||"") + "-" + t.slice(0,40)),
       link: x.id ? "https://www.trumpstruth.org/statuses/" + x.id : "",
-      text: t.slice(0,4000), ts: isNaN(d) ? Date.now() - i*60000 : d.getTime() };
+      text: t.slice(0,4000), ts: isNaN(d) ? Date.now() - i*60000 : d.getTime(), noDate: isNaN(d) };
   }).filter(Boolean);
 }
 
@@ -1261,7 +1261,7 @@ function parseJSON(t){
   return JSON.parse(a >= 0 ? s.slice(a, b+1) : s);
 }
 async function analyzePost(p, signal){
-  if (!AI.key) return localAnalyze(p);
+  if (!AI.key) throw new Error("AI 沒有啟用（key 無效或沒設定），V43 不再用關鍵詞比對。請先修好後台 /config 的 key。");
   const isTrump = (p.person || "川普") === "川普" && p.kind !== "news";
   const out = parseJSON(await callAI(isTrump ? buildPrompt(p.text) : buildNewsPrompt(p.text, p), signal));
   const arr = Array.isArray(out?.calls) ? out.calls : [];
@@ -1285,6 +1285,7 @@ const NEWS_ERR = {};
 $("#stop").onclick = () => CTL?.abort();
 $("#update").onclick = async () => {
   if (!fbOn()){ setStatus("還沒設定 Firebase，無法儲存。", true); return; }
+  if (!AI.key){ setStatus("AI 沒有啟用，無法判讀。請先修好後台 /config 的 key，或等 AI 驗證通過再按更新。", true); return; }
   CTL = new AbortController();
   $("#update").disabled = true; $("#stop").hidden = false;
   const prog = $("#prog"); prog.hidden = true; prog.value = 0;
@@ -1430,17 +1431,28 @@ $("#pasteRun").onclick = async () => {
     finally{ $("#pasteRun").disabled = false; $("#stop").hidden = true; }
     return;
   }
-  let posts = parseLoose(raw);
-  if (!posts.length && raw.includes("realDonaldTrump")) posts = parseByHandle(raw);
-  if (!posts.length) posts = parseBySignoff(raw);
-  if (!posts.length) posts = parseByParagraph(raw);
-  posts = posts.map(p => ({ ...p, person: who, note: who === "川普" ? "本人發文" : "手動輸入" }));
-  if (!posts.length){ setStatus("解析不出貼文，確認有複製到含時間戳的整頁內容。", true); return; }
-  const cutoff = Date.now() - (+$("#days").value) * 86400000;
-  const todo = posts.filter(p => (p.noDate || p.ts >= cutoff) && !SEEN[p.id]).slice(0, CONFIG.maxPosts);
-  if (!todo.length){ setStatus(`讀到 ${posts.length} 則，但都在時間範圍外或已經判讀過。可以把天數拉大再試。`); return; }
+  if (!AI.key){ setStatus("AI 沒有啟用，無法解析貼上的內容。請先修好後台 /config 的 key。", true); return; }
+  // V43：整批貼上交給 AI 切成一則一則，再逐則讀懂；不靠格式、不靠關鍵詞
   CTL = new AbortController();
   $("#pasteRun").disabled = true; $("#stop").hidden = false; $("#stop").onclick = () => CTL.abort();
+  let posts = [];
+  try{
+    const chunks = [];
+    for (let i = 0; i < raw.length; i += 18000) chunks.push(raw.slice(i, i + 18000));
+    for (let i = 0; i < chunks.length; i++){
+      setStatus(`AI 正在把貼上的內容切成一則一則…（${i+1}/${chunks.length}）`);
+      posts.push(...await aiSplit(chunks[i], CTL.signal));
+    }
+  }catch(e){
+    setStatus(e.name === "AbortError" ? "已停止。" : "AI 切割失敗：" + e.message, e.name !== "AbortError");
+    $("#pasteRun").disabled = false; $("#stop").hidden = true; return;
+  }
+  const seenT = new Set(); posts = posts.filter(x => { const k = x.text.slice(0,80); if (seenT.has(k)) return false; seenT.add(k); return true; });
+  posts = posts.map(p => ({ ...p, person: who, note: who === "川普" ? "本人發文" : "手動輸入" }));
+  if (!posts.length){ setStatus("AI 沒有在貼上的內容裡找到貼文。", true); $("#pasteRun").disabled = false; $("#stop").hidden = true; return; }
+  const cutoff = Date.now() - (+$("#days").value) * 86400000;
+  const todo = posts.filter(p => (p.noDate || p.ts >= cutoff) && !SEEN[p.id]).slice(0, CONFIG.maxPosts);
+  if (!todo.length){ setStatus(`讀到 ${posts.length} 則，但都在時間範圍外或已經判讀過。可以把天數拉大再試。`); $("#pasteRun").disabled = false; $("#stop").hidden = true; return; }
   try{ await ingest(todo, CTL.signal, `貼上解析（讀到 ${posts.length} 則）`); $("#pasteText").value = ""; }
   catch(e){ setStatus(e.message, true); }
   finally{ $("#pasteRun").disabled = false; $("#stop").hidden = true; }
