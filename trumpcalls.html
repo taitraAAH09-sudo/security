@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V45</title>
+<title>點名台 V46</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V45</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V46</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -414,7 +414,8 @@ async function boot(){
     showAuto();
     if (s && typeof s === "object") SEEN = { ...SEEN, ...s };
     cache(); render();
-    if (!AI.key){ dot("bad","AI 未設定"); setStatus("後台 /config 沒有 AI key，無法判讀。V45 不再用關鍵詞比對，請先設定 key（aistudio.google.com → Get API key）。", true); return; }
+    const kp = keyProblem(AI.key);
+    if (kp){ AI.key = ""; dot("bad","AI key 沒填"); setStatus(kp + "（AI 沒啟用前不會判讀任何貼文）", true); return; }
     dot("", "驗證 AI…");
     try{
       await callAI("Reply with the single word OK.", undefined);
@@ -1260,6 +1261,16 @@ function parseJSON(t){
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
   return JSON.parse(a >= 0 ? s.slice(a, b+1) : s);
 }
+/* V46：key 送出前先檢查。後台 /config 的 key 如果還是範本字「你的key」，
+   中文字不能放進 HTTP 標頭，瀏覽器會丟出看不懂的 ISO-8859-1 錯誤。先擋下來講清楚。 */
+function keyProblem(k){
+  k = String(k || "");
+  if (!k) return "後台 /config 沒有 key。";
+  if (/[^\x21-\x7E]/.test(k) || /你的|your.?key|xxx|填這裡|placeholder/i.test(k))
+    return `後台 /config 的 key 還是範本文字（讀到「${k.slice(0, 12)}」），不是真的 key。請到 aistudio.google.com → Get API key 申請一把，貼到 Firebase 的 ${CONFIG.firebasePath}/config/key，只貼英數字，不要中文、空白或引號。`;
+  if (k.length < 20) return `後台 /config 的 key 太短（只有 ${k.length} 字），看起來不完整。Gemini 的 key 通常有 39 字左右。`;
+  return "";
+}
 /* V45：AI 沒啟用時，重新讀 /config、重新驗證一次，並把 Gemini 真正回的原因顯示出來 */
 async function ensureAI(){
   if (AI.key) return true;
@@ -1272,6 +1283,8 @@ async function ensureAI(){
     AI.key = String(AI.key).trim().replace(/^["']|["']$/g, "");
     AI.model = String(AI.model || "gemini-2.5-flash").trim();
     k = AI.key;
+    const kp = keyProblem(k);
+    if (kp){ AI.key = ""; dot("bad","AI key 沒填"); setStatus(kp, true); return false; }
     await callAI("Reply with the single word OK.", undefined);
     dot("on", `AI 判讀・${AI.model}`); setStatus("AI 驗證通過，可以按更新或改用貼上了。");
     return true;
