@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V310</title>
+<title>盤後篩選台 V313</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -604,6 +604,27 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .log .warn{display:inline;background:none;border:0;border-radius:0;padding:0;margin:0;font-size:inherit;line-height:inherit;color:var(--amber)}
 .log .dim{color:var(--dim)}
 .log span{display:inline}
+/* ── 施工條：左上到右下的斜向警示帶 ──────────────────────────
+   還在改，但先掛個牌子免得自己忘記。整層 pointer-events:none，不擋任何操作；
+   只有條子本身收點擊，點一下就收起來（重整會再出現，故意的）。 */
+#fixbar{position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden;display:none}
+#fixbar.on{display:block}
+#fixbar .band{position:absolute;left:50%;top:50%;height:46px;pointer-events:none;
+  transform-origin:50% 50%;display:flex;align-items:center;justify-content:center;
+  background:repeating-linear-gradient(45deg,#E0A33C 0 18px,#1a1a1a 18px 36px);
+  box-shadow:0 0 0 1px rgba(0,0,0,.6),0 8px 26px rgba(0,0,0,.45);
+  animation:fixblink 1.6s ease-in-out infinite;opacity:.42}
+#fixbar .band span{font-size:15px;font-weight:900;letter-spacing:.22em;color:#fff;
+  background:rgba(12,12,12,.86);padding:6px 20px;border-radius:4px;white-space:nowrap;
+  border:1px solid rgba(224,163,60,.7)}
+#fixbar .band span small{display:block;font-size:10px;font-weight:600;letter-spacing:.06em;
+  color:#E0A33C;margin-top:2px}
+#fixbar .fx{position:fixed;right:14px;bottom:14px;pointer-events:auto;cursor:pointer;
+  background:rgba(12,12,12,.92);border:1px solid rgba(224,163,60,.7);color:#E0A33C;
+  border-radius:6px;padding:7px 13px;font-size:11.5px;font-weight:700;letter-spacing:.04em}
+#fixbar .fx:hover{background:#E0A33C;color:#111}
+@keyframes fixblink{0%,100%{opacity:.30}50%{opacity:.62}}
+@media (prefers-reduced-motion:reduce){#fixbar .band{animation:none;opacity:.45}}
 .note{font-size:11.5px;color:var(--dim);line-height:1.6;margin-top:10px}
 /* ── 指標體檢榜 ──
    有人看 20MA、有人看 RSI、有人看缺口，與其爭論，不如拿同一份資料把它們全部跑一次。
@@ -628,6 +649,11 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .winr .wn small em.wwarn{font-style:normal;color:#E8743B;margin-left:5px}
 .winr .wv b{color:var(--paper);font-weight:700}
 .winnone{padding:14px 10px;font-size:11.5px;color:var(--dim);line-height:1.7;text-align:center}
+.bstop{display:inline-block;font-family:var(--mono);font-size:11.5px;color:var(--dim);
+  border:1px solid var(--line);border-radius:20px;padding:3px 10px;margin:3px 5px 0 0}
+.bstop em{font-style:normal}
+.bstop.on{color:var(--paper);border-color:var(--amber);background:rgba(224,163,60,.12)}
+.biastbl tr.none td{color:var(--dim);opacity:.65}
 .pbfat{margin-top:8px;padding:8px 11px;border-radius:6px;background:rgba(232,116,59,.1);
   border:1px solid rgba(232,116,59,.35);font-size:12px;color:var(--paper);line-height:1.7}
 .winr{cursor:pointer}
@@ -942,7 +968,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V308</span>
+    <h1>盤後篩選台</h1><span class="ver">V313</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1102,9 +1128,9 @@ tbody tr{cursor:pointer}
           <option value="90">只算最近 90 天</option>
           <option value="60">只算最近 60 天</option>
         </select>
-        <button class="btn ghost sm" id="winRun">開始體檢</button>
+        <button class="btn ghost sm" id="winRun">重新體檢</button>
       </div>
-      <div class="winmkt" id="winMkt">把常見指標拿目前載入的這份資料全部實跑一次，不是書上抄來的數字。</div>
+      <div class="winmkt" id="winMkt">資料載好之後會自己算一次。把常見指標拿目前這份資料全部實跑，不是書上抄來的數字。</div>
       <div class="wintbl" id="winTbl"></div>
     </div>
     <div class="note">
@@ -1117,7 +1143,7 @@ tbody tr{cursor:pointer}
       <b>點任何一列</b>會做兩件事：表格上方直接告訴你「這個訊號最近 20 次出現，幾次上漲、平均漲多少、同期大盤多少」，
       下面還列出最近幾檔的實際結果讓你自己驗；表格則只留最近 5 個交易日剛出現、結果還沒出來的那幾檔。
       再點一次或按叉叉就回到原本的模式。<br><br>
-      贏大盤是負的那幾個預設收起來 —— 你只做多，反指標看了只是干擾，要看按「還有 N 個」展開。<br><br>
+      比大盤差的那幾個預設收起來 —— 榜上每一列本來就都是用做多在測，收起來只是不想讓沒用的佔版面，要看按「還有 N 個」展開。<br><br>
       <b>「比大盤好」是什麼？</b>訊號出現那天買，比「同一天隨便買一檔」多賺幾 %。
       空頭時什麼都賠，光看勝率會以為指標爛；扣掉大盤才看得出是指標的本事還是運氣。<br><br>
       <b>「抱幾天」不用你決定。</b>每個指標都把 3／5／10／20 天各跑一次，挑最好的那個，
@@ -1136,6 +1162,8 @@ tbody tr{cursor:pointer}
   </div>
 
 </aside>
+<div id="fixbar" class="on" aria-hidden="true"><div class="band"><span>施工中<small>還在改 · 下週繼續</small></span></div><button class="fx" id="fixX">施工中 · 收起 ✕</button></div>
+
 
 <main class="main">
  <div class="mgrid">
@@ -2864,6 +2892,7 @@ function run(){
   // 體檢榜點進來時，橫幅要報「表格真的列出幾檔」，不是名單幾檔——
   // 主篩選本身還會擋掉資料有洞、天數不足的，兩個數字不一樣會讓人以為壞了
   if(PICKONLY&&WINPICK){ WINPICK.shown=cand.length; try{paintPickBar();}catch(e){} }
+  try{ winAuto(); }catch(e){}   // 資料換了就重算體檢榜，不用使用者按
   FUNNEL=SHORTONLY?[
     ['歷史足 60 日',st.base,true],
     [`量 ≥ ${MIN_VOL} 張`,st.sVol||0,true],
@@ -2935,76 +2964,125 @@ let PICKONLY=false, WINPICK=null;
 let MKT_LO15=0, MKT_HI15=0;
 // 這次篩選裡，因為「最近 20 個交易日資料有洞」而被擋掉的檔數
 let BIAS_SKIP=0;
-/* 超跌／過熱說明條。
-   回測結論（616 檔 ×145 天，買進後持有 5 天，中位數）：
-     全市場 -15% 檔數 >100 → +15.2%，98% 會漲（4 天，全中）
-     51~100 檔 → -2.2%，36%   ← 半崩不崩最危險
-     11~50 檔 → -4.6%，41%，最差 10 分位 -21.8%
-     ≤10 檔   → +2.0%，62%
-   所以真正的開關是「今天有幾檔同時跌破 -15%」，不是個股跌多深。 */
-/* 四段燈號的實測成績。資料：616 檔 × 145 天（2026/06~12），買在當天收盤、持有 5 天。
-   win＝5 日後上漲的比例（檔次），mid＝報酬中位數，days＝歷史上出現過幾個交易日。 */
-const BIAS_TIERS=[
-  {min:101,col:'#E34D4D',name:'全市場投降',act:'可以撿',win:98,mid:'+15.2%',days:4, note:'4 天全中',
-   go:'撿',  say:'全市場一起倒，這種日子歷史上 4 次全中'},
-  {min:51, col:'#E08A3C',name:'半崩不崩',  act:'先別急',win:36,mid:'-2.2%', days:3, note:'勝率最低',
-   go:'別急',say:'半崩不崩，實測勝率最低的一段'},
-  {min:11, col:'#C8A33A',name:'零星崩',    act:'再等等',win:41,mid:'-4.6%',days:13,note:'最差10分位 -21.8%',
-   go:'再等',say:'零星崩，最容易接刀的一段'},
-  {min:0,  col:'#4A5568',name:'平常日',    act:'名單看看就好',win:62,mid:'+2.0%',days:53,note:'扣成本後很薄',
-   go:'看看',say:'市場沒事，這是個股自己出問題'},
-];
-const biasLamp=n=>BIAS_TIERS.find(t=>n>=t.min)||BIAS_TIERS[BIAS_TIERS.length-1];
+/* ── 超跌區的依據：全部即時算，不再寫死 ──────────────────────────
+   舊版把分級表的數字寫死在程式裡（">100 檔 → 98% 勝率、出現過 4 次" 那種）。
+   問題是資料是滾動的：那些數字來自幾個月前的視窗，視窗滾掉之後
+   ">100 檔" 跟 "51~100 檔" 這兩格在現在的資料裡一次都沒出現過，
+   卻還大剌剌印在畫面上。而且它跟左邊體檢榜算出來的同一個訊號不同調
+   （這邊寫 62%／+2%，那邊寫 76%／+2.5%），同一件事兩套數字最糟。
+   現在一律從目前載入的資料現算，兩邊自然一致，也不會過期。 */
+let BIAS_ST=null, BIAS_ST_KEY='';
+function biasStats(){
+  const key=(DB.dates&&DB.dates.length)?DB.dates[DB.dates.length-1]:'';
+  if(!key||!DB.stocks)return null;
+  if(BIAS_ST&&BIAS_ST_KEY===key)return BIAS_ST;
+  const N=DB.dates.length, codes=Object.keys(DB.stocks), F=Number.isFinite, H=5;
+  const P={}; for(const k of codes)P[k]=DB.stocks[k].c;
+  const med=a=>{if(!a.length)return 0;const z=[...a].sort((x,y)=>x-y);
+    return z.length%2?z[(z.length-1)/2]:(z[z.length/2-1]+z[z.length/2])/2;};
+  // 每天全市場跌破 -15% 的檔數，以及每一個觸發點
+  const LO=new Array(N).fill(0), SIG=[];
+  for(const k of codes){
+    const c0=P[k],cc=[],di=[];
+    for(let i=0;i<N;i++) if(F(c0[i])&&c0[i]>0){cc.push(c0[i]);di.push(i);}
+    const L=cc.length; if(L<70)continue;
+    const m20=new Array(L).fill(null); {let t=0;
+      for(let i=0;i<L;i++){t+=cc[i];if(i>=20)t-=cc[i-20];if(i>=19)m20[i]=t/20;}}
+    const clean=t=>{for(let z=1;z<=20;z++)if(di[t-z]!==di[t]-z)return false;return true;};
+    for(let t=60;t<L;t++){
+      if(!clean(t)||!m20[t])continue;
+      if((cc[t]-m20[t])/m20[t]*100 < -15){ LO[di[t]]++; SIG.push({k,i:di[t],px:cc[t]}); }
+    }
+  }
+  // 同一天、同樣抱 5 天，全市場平均——用來算「比大盤好多少」
+  const base=new Array(N).fill(null);
+  for(let i=0;i<N-H;i++){let t=0,n=0;
+    for(const k of codes){const c=P[k],x=c[i],y=c[i+H];
+      if(!F(x)||!F(y)||x<=0)continue;t+=(y/x-1)*100;n++;}
+    if(n>=50)base[i]=t/n;}
+  const TB=[[101,1e9,'超過 100 檔'],[51,100,'51～100 檔'],[11,50,'11～50 檔'],[1,10,'1～10 檔']];
+  const buckets=TB.map(([lo,hi,lab])=>{
+    const S=SIG.filter(s=>LO[s.i]>=lo&&LO[s.i]<=hi&&base[s.i]!=null&&F(P[s.k][s.i+H]));
+    if(!S.length)return {lab,lo,hi,n:0};
+    const R=S.map(s=>(P[s.k][s.i+H]/s.px-1)*100);
+    const E=S.map((s,j)=>R[j]-base[s.i]);
+    return {lab,lo,hi,n:S.length,days:new Set(S.map(s=>s.i)).size,
+      win:R.filter(x=>x>0).length/R.length*100, med:med(R), exc:med(E)};
+  });
+  const now=MKT_LO15;
+  const cur=buckets.find(b=>now>=b.lo&&now<=b.hi)||null;
+  // 停損到底要不要設——這是這一區唯一不能從體檢榜看到的東西，所以也現算
+  const stop=[0,5,8].map(sp=>{
+    const R=[];
+    for(const s of SIG){ const c=P[s.k]; const sl=sp?s.px*(1-sp/100):null; let out=null;
+      for(let j=1;j<=H;j++){const v=c[s.i+j]; if(!F(v))continue;
+        if(sl&&v<=sl){out=v;break;} if(j===H)out=v;}
+      if(out!=null)R.push((out/s.px-1)*100);}
+    return {sp,n:R.length,win:R.length?R.filter(x=>x>0).length/R.length*100:0,med:med(R)};
+  });
+  BIAS_ST_KEY=key;
+  return BIAS_ST={buckets,cur,stop,total:SIG.length,
+    span:DB.dates.length, d0:DB.dates[0], d1:DB.dates[N-1]};
+}
 function biasNote(){
-  const L=biasLamp(MKT_LO15);
-  /* V306：整塊再瘦身。V304 還有兩段文字擠在表格上方（約 175px），一切換模式，
-     下面的名單就被往下推一大截，看起來像頁面自己滑掉了。
-     現在只留「一句結論」，其餘全部收進 details，高度降到約 60px。 */
-  const act={
-    '撿'  :{word:'今天可以接',  col:'#4FC08D', why:`全市場有 ${MKT_LO15} 檔跌破 -15%，是整體恐慌不是個股問題。這種日子 145 天裡只出現過 4 次，5 天後全中。`},
-    '別急':{word:'今天先別急',  col:'#E0A33C', why:`${MKT_LO15} 檔在跌，半崩不崩。這一段實測勝率只有 36%，是四格裡最差的。`},
-    '再等':{word:'今天不要接',  col:'#E06C6C', why:`${MKT_LO15} 檔在跌，零星崩最容易接刀。勝率 41%，最差 10 分位賠 21.8%。`},
-    '看看':{word:'今天不建議接',col:'#8A93A8', why:`全市場只有 ${MKT_LO15} 檔跌破 -15%，<b>這是個股自己出問題，不是市場超跌</b>。勝率 62% 看起來不錯，但中位只有 +2%，扣掉手續費剩 1.4%。`},
-  }[L.go];
-  /* 勝率的顏色：跟「隨便買一檔」的 45% 比，不是跟 50% 比。
-     用藍（明顯較好）→灰（差不多）→橘（比亂買還差）的單一強度軸，
-     不碰紅綠——在這個工具裡紅綠是漲跌，拿來講好壞一定會混淆。 */
-  const wc=w=>w>=55?'#4F8CC9':w>=45?'#9AA7BD':'#E8743B';
-  const rows=BIAS_TIERS.map(t=>{
-    const now=t===L;
-    const rng=t.min===101?'&gt; 100 檔':t.min===51?'51~100 檔':t.min===11?'11~50 檔':'≤ 10 檔';
+  const ST=biasStats();
+  const n=MKT_LO15;
+  const sg=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
+  /* 結論一律從現算的數字推出來，不寫死。
+     「全市場一起倒才是機會，零星幾檔在倒是個股自己出事」——這句才是這一區的本體，
+     而且是體檢榜給不了的：體檢榜講這個訊號歷史上準不準，這裡講今天是哪一種日子。 */
+  let word,col,why;
+  const c=ST&&ST.cur;
+  if(!n){ word='今天沒有超跌股'; col='#8A93A8';
+    why='全市場沒有任何一檔跌破月線 15%。表格裡只會有過熱的那一半。'; }
+  else if(!c||!c.n||c.n<20){ word='樣本不夠，自己斟酌'; col='#8A93A8';
+    why=`全市場 ${n} 檔跌破 -15%。目前這份資料裡，像今天這種日子的樣本不到 20 次，統計講不出話。`; }
+  else {
+    const broad = n>10;
+    if(broad && c.win>=65){ word='今天可以接'; col='#4F8CC9';
+      why=`全市場有 <b>${n} 檔</b>一起跌破 -15%，<b>是整體恐慌，不是個股問題</b>。像這種日子（${c.lab}）在這份資料裡出現過 ${c.days} 天、${c.n} 次，抱 5 天 <b>${c.win.toFixed(0)}% 上漲</b>，中位 <b>${sg(c.med)}</b>。`; }
+    else if(c.win>=60){ word='可以接，但小部位'; col='#9AA7BD';
+      why=`全市場只有 <b>${n} 檔</b>跌破 -15%，<b>多半是個股自己出問題，不是市場超跌</b>。這種日子 ${c.n} 次裡 ${c.win.toFixed(0)}% 上漲、中位 ${sg(c.med)}，比大盤好 ${sg(c.exc)}——有賺頭但不厚，別重押。`; }
+    else { word='今天不建議接'; col='#E8743B';
+      why=`全市場 ${n} 檔跌破 -15%。這種日子 ${c.n} 次裡只有 ${c.win.toFixed(0)}% 上漲，中位 ${sg(c.med)}，不值得冒險。`; }
+  }
+  const rows=(ST?ST.buckets:[]).map(b=>{
+    const now=ST&&ST.cur===b;
+    if(!b.n)return `<tr class="none"><td>${b.lab}${now?'　<b>← 今天</b>':''}</td>
+      <td colspan="4">這份資料（${ST.span} 天）裡沒出現過</td></tr>`;
     return `<tr class="${now?'now':''}">
-      <td>${rng}${now?'　<b>← 今天</b>':''}</td>
-      <td class="w" style="color:${wc(t.win)}">${t.win}%</td>
-      <td class="m">${t.mid}</td>
-      <td class="d">${t.days} 天</td>
-      <td class="n">${t.note}</td></tr>`;}).join('');
+      <td>${b.lab}${now?'　<b>← 今天</b>':''}</td>
+      <td class="w">${b.win.toFixed(0)}%</td>
+      <td class="m">${sg(b.med)}</td>
+      <td class="m">${sg(b.exc)}</td>
+      <td class="d">${b.days} 天／${b.n} 次</td></tr>`;}).join('');
+  const stArr=(ST?ST.stop:[]).filter(x=>x.n>=20);
+  const stBest=stArr.length?stArr.reduce((a,x)=>x.med>a.med?x:a):null;
+  const st=stArr.map(x=>
+    `<span class="bstop${stBest&&x===stBest?' on':''}">${x.sp?('停損 -'+x.sp+'%'):'不設停損'} <em>${x.win.toFixed(0)}%／${sg(x.med)}</em></span>`).join('');
   return `<div class="biasnote">
    <div class="bverdict">
-     <span class="bnum" style="color:${act.col}">${MKT_LO15}</span>
-     <span class="bmain"><b style="color:${act.col}">${act.word}</b><em>${act.why}</em></span>
+     <span class="bnum" style="color:${col}">${n}</span>
+     <span class="bmain"><b style="color:${col}">${word}</b><em>${why}</em></span>
      <details class="bmore"><summary>看依據</summary></details>
    </div>
    <div class="bdetail" hidden>
      <p class="bfoot">表格<b>上半</b>是跌破月線 ${BIAS_LO}% 以上的超跌股，<b>下半</b>是漲過 +${BIAS_HI}% 的過熱股（手上有的想想要不要減碼，<b>但別放空</b>）。
-     決定能不能接的是左邊那個數字——<b>全市場一起倒才是機會，零星幾檔在倒是個股自己出事</b>。
      ${MKT_HI15?`今天過熱的有 ${MKT_HI15} 檔。`:''}
      ${BIAS_SKIP?`另有 <b>${BIAS_SKIP}</b> 檔因為最近 20 天價格有斷過、月線算不準，已排除。`:''}</p>
      <table class="biastbl"><thead><tr>
-       <th>今天全市場 -15% 的檔數</th><th>5 日勝率</th><th>報酬中位</th><th>這種日子出現過</th><th>要注意的</th>
-     </tr></thead><tbody>
-       ${rows}
-       <tr class="base"><td>（對照）隨便買一檔</td><td class="w">45%</td><td class="m">-0.41%</td><td class="d">145 天</td><td class="n">同期基準，勝率要跟這個比，不是跟 50% 比</td></tr>
-     </tbody></table>
-     <p class="bfoot"><b>怎麼讀這張表：</b>
-     「<b>5 日勝率</b>」＝買在當天收盤、抱 5 天後是上漲的比例。<span style="color:#4F8CC9">藍色</span>＝明顯贏過亂買的 45%，
-     <span style="color:#9AA7BD">灰色</span>＝跟亂買差不多，<span style="color:#E8743B">橘色</span>＝比亂買還差。
-     「<b>這種日子出現過</b>」＝這一格在 145 個交易日裡出現過幾天，<b>數字愈小代表樣本愈少、愈不可靠</b>——
-     最上面那格雖然 98%，但只出現過 4 次，別當成必然。</p>
-     <p class="bfoot"><b>真的接了：</b>抱 5 天最好（3天 +2.6%／5天 +3.2%／10天 +0.9%／20天 -2.6%），或漲回月線就走。
-     <b>不要設停損</b>——不停損 +7.5%／73%，設 -8% 停損掉到 +1.8%／51%，停損會把你洗在最低點。
-     改用<b>小部位、分散</b>控制風險，每 13 次會有 1 次賠超過 15%。</p>
-     <p class="bfoot">⚠ 以上是 2026/06~12 這 145 天、<b>偏空盤</b>的統計。多頭來的時候接刀很可能變成一直接到跌停。這不是投資建議。</p>
+       <th>當天全市場 -15% 的檔數</th><th>5 日勝率</th><th>報酬中位</th><th>比大盤好</th><th>出現過</th>
+     </tr></thead><tbody>${rows}</tbody></table>
+     <p class="bfoot"><b>決定能不能接的是左邊那個數字</b>——全市場一起倒才是機會，零星幾檔在倒是個股自己出事。
+     「出現過」愈少代表樣本愈少愈不可靠，兩三天的樣本不要當成必然。</p>
+     <p class="bfoot"><b>停損要不要設（實測）：</b>${st}
+     <br>${stBest&&stBest.sp===0
+       ? '這份資料裡<b>不設停損反而最好</b>——超跌股常常再殺一根才轉頭，停損會把你洗在最低點。風險改用<b>小部位、分散</b>控制。'
+       : (stBest?('這份資料裡設 <b>-'+stBest.sp+'%</b> 最好。'):'樣本不足，看不出來。')}</p>
+     <p class="bfoot">想知道這個訊號長期準不準、該抱幾天，看左邊<b>「指標體檢榜」的「乖離 -15% 以下」</b>那一列——
+     這裡講的是<b>今天是哪一種日子</b>，那裡講的是<b>這個訊號本身的成績</b>。兩邊的數字都是從同一份資料現算的。</p>
+     <p class="bfoot">⚠ 以上全部來自目前載入的 ${ST?ST.span:0} 個交易日（${ST?fmtD(ST.d0):''}～${ST?fmtD(ST.d1):''}），而且這段<b>偏空</b>。
+     多頭來的時候接刀很可能一路接到跌停。這不是投資建議。</p>
    </div></div>`;
 }
 /* 依量價型態把結果分組（近 5 日均量為基準） */
@@ -4456,12 +4534,26 @@ const FB_AUTH_KEY='twstk2_fbauth';
 function pwHash(t){let h=5381;for(const ch of String(t))h=((h*33)^ch.charCodeAt(0))>>>0;return (h^0x5bd1e995).toString(36);}
 function fbDevAuthed(){try{return localStorage.getItem(FB_AUTH_KEY)===FB_PW_H;}catch(e){return false;}}
 function fbSetAuth(on){try{on?localStorage.setItem(FB_AUTH_KEY,FB_PW_H):localStorage.removeItem(FB_AUTH_KEY);}catch(e){} paintFbAuth();}
+/* 自動上傳要兩個條件同時成立：這台裝置授權過（fbDevAuthed）＋ 設定裡的「自動同步」有開（#fbAuto）。
+   以前只顯示前者，所以會出現「畫面寫著已授權自動上傳，結果根本不會上傳」——
+   因為自動同步被關掉了，而那個勾在要密碼的設定面板裡，平常根本看不到。
+   現在三種狀態分開講，而且關掉時直接給一個就地打開的連結。 */
 function paintFbAuth(){
   const el=$('#fbAuthTip'); if(!el)return;
-  el.innerHTML=fbDevAuthed()
-    ?'✅ 這台裝置已授權自動上傳<a id="fbDeauth">取消授權</a>'
-    :'🔒 這台裝置未授權：自動同步只會下載、不會上傳';
+  const authed=fbDevAuthed(), autoOn=!!($('#fbAuto')||{}).checked;
+  el.innerHTML = !authed
+    ? '🔒 這台裝置未授權：自動同步只會下載、不會上傳'
+    : autoOn
+      ? '✅ 這台裝置已授權，而且「自動同步」是開的 → 更新完會自動上傳<a id="fbDeauth">取消授權</a>'
+      : '⚠️ 這台裝置已授權，<b>但「自動同步」是關的，所以不會自動上傳</b>'
+        +'<a id="fbAutoOn">打開自動同步</a><a id="fbDeauth">取消授權</a>';
   const a=$('#fbDeauth'); if(a)a.onclick=()=>{fbSetAuth(false);fbLog('已取消這台裝置的上傳授權。');};
+  const b=$('#fbAutoOn'); if(b)b.onclick=async()=>{
+    const c=$('#fbAuto'); if(!c)return;
+    c.checked=true; try{await fbSaveCfg();}catch(e){}
+    paintFbAuth(); fbLog('自動同步已打開：之後更新完會自動上傳。');
+    try{ await fbCloudLast(); await autoPushIfBehind(); }catch(e){}
+  };
 }
 // 同一個密碼框，上傳與「設定」共用；只是標題、說明、按鈕字不一樣
 function askPw(opt){
@@ -6608,7 +6700,7 @@ $('#btnLoad').onclick=async()=>{
 };
 $('#fbDown').onclick=()=>{fbSaveCfg();fbPull();};
 ['#fbUrl','#fbPath'].forEach(k=>$(k).onchange=fbSaveCfg);
-$('#fbAuto').onchange=fbSaveCfg;
+$('#fbAuto').onchange=()=>{fbSaveCfg();paintFbAuth();};
 $('#btnClr').onclick=async()=>{
   if(!confirm('確定清除所有快取？下次要重新補歷史。'))return;
   DB={v:4,dates:[],stocks:{},nodata:[],inst:{date:'',f:{},i:{}},insts:{}};
@@ -6992,12 +7084,12 @@ function winPaint(R){
     + (good.length?good.map(row).join('')
        :'<div class="winnone">這段期間沒有任何指標比大盤好。空頭就是這樣，不是工具壞了。</div>')
     + (bad.length
-      ? `<button class="winmore" id="winMore">▾ 還有 ${bad.length} 個比大盤差（做多不要用）</button>`
+      ? `<button class="winmore" id="winMore">▾ 還有 ${bad.length} 個比大盤差，追了不如不追</button>`
         +`<div class="winbad" id="winBad" hidden>${bad.map(row).join('')}</div>`
       : '');
   const mb=$('#winMore');
   if(mb)mb.onclick=()=>{ const d=$('#winBad'); d.hidden=!d.hidden;
-    mb.textContent=(d.hidden?'▾ 還有 ':'▴ 收起這 ')+bad.length+' 個比大盤差（做多不要用）'; };
+    mb.textContent=(d.hidden?'▾ 還有 ':'▴ 收起這 ')+bad.length+' 個比大盤差，追了不如不追'; };
   $('#winTbl').querySelectorAll('.winr').forEach(el=>{ el.onclick=()=>winPick(el.dataset.nm); });
 }
 /* 點體檢榜某一列：表格只留那個指標最近 5 個交易日真的觸發過的股票。
@@ -7078,6 +7170,17 @@ function paintPickBar(){
   const x=$('#pickX'); if(x)x.onclick=winClearPick;
 }
 let WIN_KEY='';
+/* 一進來就自己算好，不用按。只有真的沒資料時才留著那顆按鈕當退路。
+   算一次約 0.5 秒，排在畫面畫完之後跑，不擋操作。 */
+let WIN_AUTO_DONE='';
+function winAuto(){
+  if(!DB.dates||DB.dates.length<70)return;
+  const key=DB.dates[DB.dates.length-1]+'|'+((+($('#winWin')||{}).value)||0);
+  if(WIN_AUTO_DONE===key||WIN_BUSY)return;
+  WIN_AUTO_DONE=key;
+  const go=()=>{ try{winGo();}catch(e){} };
+  if(window.requestIdleCallback)requestIdleCallback(go,{timeout:2500}); else setTimeout(go,600);
+}
 async function winGo(){
   if(WIN_BUSY)return;
   if(!DB.dates||DB.dates.length<70){
@@ -7097,8 +7200,28 @@ async function winGo(){
 }
 { const wb=$("#winBlk");
   if(wb){ wb.querySelector('h2').onclick=()=>wb.classList.toggle('open');
-    $('#winRun').onclick=winGo;
+    $('#winRun').onclick=()=>{ WIN_AUTO_DONE=''; winGo(); };
     const redo=()=>{ if($('#winTbl').innerHTML) winGo(); };
     $('#winWin').onchange=redo;
   } }
+/* 施工條：角度與長度跟著視窗算，真的從左上角拉到右下角 */
+function fixbarFit(){
+  const w=$('#fixbar'); if(!w||!w.classList.contains('on'))return;
+  const b=w.querySelector('.band'); if(!b)return;
+  const W=innerWidth, H=innerHeight;
+  const deg=Math.atan2(H,W)*180/Math.PI;        // 左上→右下的實際斜率
+  const len=Math.sqrt(W*W+H*H)+80;              // 對角線長度，兩端留一點
+  b.style.width=len+'px';
+  b.style.transform=`translate(-50%,-50%) rotate(${deg}deg)`;
+}
+{ const w=$('#fixbar');
+  if(w){
+    fixbarFit();
+    addEventListener('resize',fixbarFit);
+    /* 斜帶是純裝飾（整條 pointer-events:none），要收起請按角落那顆——
+       會旋轉又會閃的東西當點擊目標很難按。 */
+    const t=w.querySelector('#fixX');
+    if(t)t.onclick=()=>{ w.classList.remove('on'); };
+  } }
+
 </script>
