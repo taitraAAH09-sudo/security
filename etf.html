@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V38</title>
+<title>ETF 成分強弱台 V40</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -156,11 +156,14 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 .stampsrc{font-size:12px;color:#8a8f98;font-weight:400}
 .cmp button{padding:3px 9px;font-size:12px;border-radius:12px}
 .cmp button.on{color:#fff}
+.kickline{font-size:12.5px;margin-top:2px}
+.kickst{color:#8A5A00;font-weight:700;animation:kickp 1.4s ease-in-out infinite}
+@keyframes kickp{0%,100%{opacity:1}50%{opacity:.5}}
 </style>
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V38</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V40</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -177,7 +180,8 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
     <button id="scanAll" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d" title="把下面所有 ETF 一次更新完，按鈕全部上色">⚡ 一鍵更新全部</button>
     <span style="display:inline-flex;flex-direction:column;line-height:1.35">
       <span id="lastScan" class="stamp"></span>
-      <span class="stampnote">※ 雲端每小時自動檢查補抓；日期不對時按「重新抓資料」，這台電腦會直接上網抓</span>
+      <span class="stampnote">※ 雲端每小時自動檢查補抓；成分股或收盤太舊時，按「一鍵更新全部」會順便叫雲端立刻重抓</span>
+      <span id="twKick" class="kickline"></span>
     </span>
   </div>
   <div class="row" style="margin-top:10px;gap:8px"><span class="muted">常見：</span><span id="chips" class="row" style="gap:8px"></span></div>
@@ -283,7 +287,8 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
           <span style="display:inline-flex;flex-direction:column;line-height:1.35">
             <span id="usLast" class="stamp"></span>
             <span class="stampnote">※ 美股約台灣清晨 5 點收盤，雲端每小時自動檢查補抓（GitHub 排程有時會延遲）。<br>
-            ※ 按「更新全部」：先讀雲端；雲端還沒更新的話，這台電腦會<b>直接上網抓</b>最新收盤補上。</span>
+            ※ 按「更新全部」：先讀雲端 → 還沒更新就<b>直接上網抓</b> → 再不行就<b>叫雲端立刻重抓</b>。</span>
+            <span id="usKick" class="kickline"></span>
           </span>
         </div>
         <div id="usStale" style="margin-top:8px"></div>
@@ -332,7 +337,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V38';
+const VERSION = 'V40';
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.querySelector('h1 + .ver'); if(v) v.textContent=VERSION; });
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
@@ -1023,7 +1028,12 @@ async function autoScan(manual){
   if(manual){ const tm = new Date(Date.now()+8*3600e3).toISOString().slice(11,16); st.textContent = `⚡ ${todo.length} 檔已全部更新完（${tm}），按鈕顏色就是結論；點任何一顆看細節`; return; }
   st.textContent = todo.length ? `☁ 按鈕顏色已用雲端 ${fmtTime(CLOUD.updated)} 的收盤資料更新` : `☁ 按鈕顏色是最新的（雲端 ${fmtTime(CLOUD.updated)}）`;
 }
-$('#scanAll').onclick = ()=>{ if(!busy) autoScan(true); };
+$('#scanAll').onclick = ()=>{
+  if(busy) return;
+  const hAge = DATA ? (Date.now() - new Date(DATA.updated).getTime())/36e5 : 1e9;
+  if(hAge > 30 || (CLOUD && CLOUD.stale)) cloudKick('全部', '#twKick', '約 10～20 分鐘');
+  autoScan(true);
+};
 
 /* ---------- 版面 ---------- */
 let CUR = null; // 目前這檔的資料（換期間不用重抓）
@@ -1237,7 +1247,7 @@ async function loadUS(force){
         busyMsg('雲端還沒更新，改由這台電腦直接上網抓美股最新收盤…');
         const np = await usSelfFetch(US);
         if(np){ try{ localStorage.setItem(US_PATCH_KEY, JSON.stringify(np)); }catch(e){} applyUsPatch(US, np); }
-      }catch(e){ console.warn('美股自抓失敗', e); }
+      }catch(e){ console.warn('美股自抓失敗', e); usSelfErr = '直接上網抓失敗：' + (e.message || e); }
     }
   }
   return US;
@@ -1245,20 +1255,37 @@ async function loadUS(force){
 /* V38：美股自己上網抓（走跟台股一樣的代理），結果只是幾天的小補丁，存在這台電腦 */
 const US_PATCH_KEY = 'usPatchV38';
 const USYH = { SPX:'^GSPC', NDX:'^IXIC', SOX:'^SOX', MURATA:'6981.T' };
+const USSQ = { SPX:'^spx', NDX:'^ndq', SOX:'^sox', MURATA:'6981.jp' };   // Stooq 代號（Yahoo 不行時的備援）
+let usSelfErr = '';
+async function usOne(k){
+  // ① Yahoo（query1 / query2）
+  const ysym = encodeURIComponent(USYH[k] || k);
+  for(const host of ['query1','query2']){
+    try{
+      const j = JSON.parse(await fetchRace(`https://${host}.finance.yahoo.com/v8/finance/chart/${ysym}?range=1mo&interval=1d`, t => t.includes('"timestamp"')));
+      const r = j.chart.result[0], off = (r.meta.gmtoffset || 0) * 1000, ts = r.timestamp || [], cl = (r.indicators.quote[0] || {}).close || [];
+      const m = {}; ts.forEach((t,i) => { if(cl[i] != null) m[new Date(t*1000 + off).toISOString().slice(0,10)] = +(+cl[i]).toFixed(4); });
+      if(Object.keys(m).length) return m;
+    }catch(e){}
+  }
+  // ② Stooq 日線 CSV
+  const ssym = USSQ[k] || (k.toLowerCase() + '.us');
+  const d1 = new Date(Date.now() - 40*864e5).toISOString().slice(0,10).replace(/-/g,'');
+  const csv = await fetchRace(`https://stooq.com/q/d/l/?s=${encodeURIComponent(ssym)}&i=d&d1=${d1}`, t => /^Date,/i.test(t.trim()));
+  const m = {};
+  csv.trim().split(/\r?\n/).slice(1).forEach(line => { const c = line.split(','); if(c[0] && c[4] && !isNaN(+c[4])) m[c[0]] = +(+c[4]).toFixed(4); });
+  if(!Object.keys(m).length) throw new Error('Stooq 沒資料');
+  return m;
+}
 async function usSelfFetch(U){
   const keys = Object.keys(U.px), last = U.dates[U.dates.length-1], upto = usExpectedLast();
-  const got = {};
-  await pool(keys, 4, async k => {
-    const sym = USYH[k] || k;
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1mo&interval=1d`;
-    const j = JSON.parse(await fetchRace(url, t => t.includes('"chart"')));
-    const r = j.chart.result[0], off = (r.meta.gmtoffset || 0) * 1000, ts = r.timestamp || [], cl = (r.indicators.quote[0] || {}).close || [];
-    const m = {}; ts.forEach((t,i) => { if(cl[i] != null) m[new Date(t*1000 + off).toISOString().slice(0,10)] = +(+cl[i]).toFixed(4); });
-    got[k] = m;
-  }, (d,n) => busyMsg(`直接上網抓美股…（${d}/${n}）`));
-  const master = got.SPX || got.NDX; if(!master) return null;
+  const got = {}; usSelfErr = '';
+  await pool(keys, 4, async k => { got[k] = await usOne(k); }, (d,n) => busyMsg(`直接上網抓美股…（${d}/${n}）`));
+  const master = got.SPX || got.NDX || got.AAPL || got.MSFT;
+  const ok = keys.filter(k => got[k]).length;
+  if(!master){ usSelfErr = `直接上網抓也失敗（${ok}/${keys.length} 檔抓到），免費轉接站暫時不通`; return null; }
   const nd = Object.keys(master).filter(d => d > last && d <= upto).sort();   // 盤中還沒收盤的那天不要
-  if(!nd.length) return null;
+  if(!nd.length){ usSelfErr = `網路上目前也只到 ${Object.keys(master).sort().pop()}，最新一天的收盤還沒出來`; return null; }
   const p = { at: new Date().toISOString(), dates: nd, px: {} };
   for(const k of keys) p.px[k] = nd.map(d => got[k] && got[k][d] != null ? got[k][d] : null);
   return p;
@@ -1314,6 +1341,7 @@ async function renderUS(force){
     const U = await loadUS(force);
     $('#usLast').innerHTML = U
       ? `📅 最新收盤資料 <b>${U.dates[U.dates.length-1].slice(5).replace('-','/')}</b><span class="stampsrc">（美股${U.selfAt?'・本機直接抓':''}）</span>　｜　雲端更新 <b>${fmtTime(U.updated)}</b>`
+        + (force && usSelfErr ? `<div style="color:#b3261e;font-size:12.5px;margin-top:2px">⚠ ${usSelfErr}</div>` : '')
       : '雲端還沒有美股資料';
     paintUsStale(U);
     $('#usRange').innerHTML = RANGES.map(([n,t])=>`<button class="sm ${n===usDays?'on':''}" data-n="${n}">${t}</button>`).join('');
@@ -1514,7 +1542,50 @@ $('#scPick').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; s
 $('#scRange').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; scDays=+b.dataset.n; renderSC(); };
 $('#usRange').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; usDays=+b.dataset.n; renderUS(); };
 $('#usTw').onchange = ()=>renderUS();
-$('#usRefresh').onclick = ()=>renderUS(true);
+$('#usRefresh').onclick = async ()=>{
+  try{ await renderUS(true); }catch(e){ console.warn(e); }
+  if(US && US.dates[US.dates.length-1] < usExpectedLast()) cloudKick('美股七巨頭', '#usKick', '約 1～3 分鐘');
+};
+
+/* ───── V40：第三條路——叫 GitHub 雲端立刻跑一次 ─────
+   雲端排程沒跑、本機直接抓也失敗時才會用到。需要一組 GitHub 權杖
+   （只開 Actions 讀寫、只限 security repo），第一次貼上後只存在這台電腦。 */
+const KICK_API = 'https://api.github.com/repos/taitraAAH09-sudo/security/actions/workflows/etf-cloud.yml/dispatches';
+const KICK_KEY = 'ghKickToken';
+let kicking = false;
+async function cloudKick(only, boxSel, eta){
+  if(kicking) return; const box = $(boxSel); if(!box) return;
+  let tok = ''; try{ tok = localStorage.getItem(KICK_KEY) || ''; }catch(e){}
+  if(!tok){
+    if(!confirm('網路上直接抓不到，要改叫 GitHub 雲端現在去抓嗎？\n（第一次要貼一組 GitHub 權杖，之後這台電腦不會再問）')) return;
+    tok = (prompt('請貼上 GitHub 權杖（github_pat_ 開頭）')||'').trim(); if(!tok) return;
+  }
+  kicking = true;
+  box.innerHTML = '<span class="kickst">☁️ 通知雲端中…</span>';
+  try{
+    const r = await fetch(KICK_API, { method:'POST', headers:{ 'Authorization':'Bearer '+tok, 'Accept':'application/vnd.github+json', 'Content-Type':'application/json' },
+      body: JSON.stringify({ ref:'main', inputs:{ only } }) });
+    if(r.status === 401 || r.status === 403 || r.status === 404){
+      try{ localStorage.removeItem(KICK_KEY); }catch(e){}
+      throw new Error(r.status===401 ? '權杖不對或過期了，再按一次重新貼上' : '權杖沒有 Actions 權限或不是 security 這個 repo，再按一次重新貼上');
+    }
+    if(r.status !== 204) throw new Error('GitHub 回應 '+r.status);
+    try{ localStorage.setItem(KICK_KEY, tok); }catch(e){}
+  }catch(e){ kicking = false; box.innerHTML = `<span style="color:#b3261e">⚠ 叫雲端沒成功：${e.message}</span>`; return; }
+  const t0 = Date.now();
+  const tick = async ()=>{
+    const min = Math.floor((Date.now()-t0)/60000);
+    box.innerHTML = `<span class="kickst">☁️ 已叫雲端重抓（${eta}），抓完會自動更新…${min? '已等 '+min+' 分':''}</span>`;
+    let H = null;
+    for(const b of CLOUD_BASES){ try{ H = JSON.parse(await fetchWithTimeout(b+'health.json?t='+Date.now(), 15000)); if(H) break; }catch(e){} }
+    const run = H && (H.runs||[])[0];
+    if(run && run.trigger === 'workflow_dispatch' && new Date(run.t).getTime() >= t0 - 60e3){ box.innerHTML = '✅ 雲端抓完了，重新整理中…'; setTimeout(()=>location.reload(), 800); return; }
+    if(Date.now()-t0 > 40*60e3){ kicking = false; box.innerHTML = '<span style="color:#b3261e">⚠ 雲端超過 40 分鐘還沒跑完，可能在排隊，稍後再按一次看看</span>'; return; }
+    setTimeout(tick, 30000);
+  };
+  box.innerHTML = `<span class="kickst">☁️ 已叫雲端重抓（${eta}），抓完會自動更新…</span>`;
+  setTimeout(tick, 40000);
+}
 $('#usBench').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; usBench=b.dataset.k; renderUS(); };
 
 function renderChips(){
