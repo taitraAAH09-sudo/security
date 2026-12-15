@@ -376,15 +376,34 @@ def call_ai(ai, prompt):
 
 def parse_json(t):
     s = re.sub(r'```json|```', '', str(t)).strip()
+    try:
+        return json.loads(s)                       # 12/15：先整段直接解析（AI 有時回的是陣列）
+    except Exception:
+        pass
     a, b = s.find('{'), s.rfind('}')
     return json.loads(s[a:b + 1] if a >= 0 else s)
+
+
+def calls_of(out):
+    """12/15 修：AI 有時回 {"calls":[...]}，有時直接回 [...] 或 []，甚至 [{"calls":[...]}]。
+    以前一律當成物件 .get('calls')，遇到陣列就整則失敗（'list' object has no attribute 'get'）。"""
+    if isinstance(out, dict):
+        lst = out.get('calls') or []
+    elif isinstance(out, list):
+        if len(out) == 1 and isinstance(out[0], dict) and 'calls' in out[0]:
+            lst = out[0].get('calls') or []
+        else:
+            lst = out
+    else:
+        lst = []
+    return [c for c in lst if isinstance(c, dict)]
 
 
 def ai_analyze(p, ai, themes):
     is_trump = p['person'] == '川普' and p.get('kind') != 'news'
     out = parse_json(call_ai(ai, trump_prompt(p['text'], themes) if is_trump else news_prompt(p['text'], p, themes)))
     made = []
-    for i, c in enumerate(out.get('calls') or []):
+    for i, c in enumerate(calls_of(out)):
         target = str(c.get('target') or '').strip()
         if not target:
             continue
