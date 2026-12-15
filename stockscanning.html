@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V313</title>
+<title>盤後篩選台 V316</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -558,6 +558,13 @@ table.biastbl tr.base td{color:#6F7C94;border-top:1px solid rgba(123,162,255,.25
 /* 這一欄吃掉剩下的寬度，其他欄才會靠左收攏，不會跟「撿不撿」之間空一大片 */
 td.pickcell,#tblwrap th[data-k="pick"]{white-space:nowrap;text-align:left;width:99%;padding-left:20px}
 .pick{display:inline-flex;align-items:baseline;gap:6px;font-size:12px}
+/* 第幾天：第 1 天＝今天剛觸發，越晚越淡。不用紅綠——這工具裡紅綠是漲跌專用。 */
+.bday{display:inline-flex;flex-direction:column;line-height:1.25;font-size:12px}
+.bday em{font-style:normal;font-size:10px;color:var(--dim)}
+.bday.d1{color:#4F8CC9;font-weight:800}
+.bday.d1 em{color:#4F8CC9;opacity:.85}
+.bday.d2{color:var(--paper)}
+.bday.d3{color:#9AA7BD}
 .pick i{width:8px;height:8px;border-radius:50%;flex:0 0 auto;align-self:center}
 .pick b{color:#E8EEF9;font-weight:800}
 .pick em{font-style:normal;font-size:11px;color:#8296BE}
@@ -604,27 +611,6 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .log .warn{display:inline;background:none;border:0;border-radius:0;padding:0;margin:0;font-size:inherit;line-height:inherit;color:var(--amber)}
 .log .dim{color:var(--dim)}
 .log span{display:inline}
-/* ── 施工條：左上到右下的斜向警示帶 ──────────────────────────
-   還在改，但先掛個牌子免得自己忘記。整層 pointer-events:none，不擋任何操作；
-   只有條子本身收點擊，點一下就收起來（重整會再出現，故意的）。 */
-#fixbar{position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden;display:none}
-#fixbar.on{display:block}
-#fixbar .band{position:absolute;left:50%;top:50%;height:46px;pointer-events:none;
-  transform-origin:50% 50%;display:flex;align-items:center;justify-content:center;
-  background:repeating-linear-gradient(45deg,#E0A33C 0 18px,#1a1a1a 18px 36px);
-  box-shadow:0 0 0 1px rgba(0,0,0,.6),0 8px 26px rgba(0,0,0,.45);
-  animation:fixblink 1.6s ease-in-out infinite;opacity:.42}
-#fixbar .band span{font-size:15px;font-weight:900;letter-spacing:.22em;color:#fff;
-  background:rgba(12,12,12,.86);padding:6px 20px;border-radius:4px;white-space:nowrap;
-  border:1px solid rgba(224,163,60,.7)}
-#fixbar .band span small{display:block;font-size:10px;font-weight:600;letter-spacing:.06em;
-  color:#E0A33C;margin-top:2px}
-#fixbar .fx{position:fixed;right:14px;bottom:14px;pointer-events:auto;cursor:pointer;
-  background:rgba(12,12,12,.92);border:1px solid rgba(224,163,60,.7);color:#E0A33C;
-  border-radius:6px;padding:7px 13px;font-size:11.5px;font-weight:700;letter-spacing:.04em}
-#fixbar .fx:hover{background:#E0A33C;color:#111}
-@keyframes fixblink{0%,100%{opacity:.30}50%{opacity:.62}}
-@media (prefers-reduced-motion:reduce){#fixbar .band{animation:none;opacity:.45}}
 .note{font-size:11.5px;color:var(--dim);line-height:1.6;margin-top:10px}
 /* ── 指標體檢榜 ──
    有人看 20MA、有人看 RSI、有人看缺口，與其爭論，不如拿同一份資料把它們全部跑一次。
@@ -649,6 +635,13 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .winr .wn small em.wwarn{font-style:normal;color:#E8743B;margin-left:5px}
 .winr .wv b{color:var(--paper);font-weight:700}
 .winnone{padding:14px 10px;font-size:11.5px;color:var(--dim);line-height:1.7;text-align:center}
+.bseg{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.bsegb{background:var(--panel);border:1px solid var(--line);color:var(--dim);border-radius:20px;
+  padding:5px 13px;font-size:12px;cursor:pointer;white-space:nowrap}
+.bsegb em{font-style:normal;font-family:var(--mono);font-weight:700;margin-left:5px}
+.bsegb:hover{color:var(--paper)}
+.bsegb.on{color:var(--paper);border-color:var(--amber);background:rgba(224,163,60,.12)}
+.bseg s{text-decoration:none;font-size:11px;color:var(--dim);line-height:1.6}
 .bstop{display:inline-block;font-family:var(--mono);font-size:11.5px;color:var(--dim);
   border:1px solid var(--line);border-radius:20px;padding:3px 10px;margin:3px 5px 0 0}
 .bstop em{font-style:normal}
@@ -968,7 +961,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V313</span>
+    <h1>盤後篩選台</h1><span class="ver">V316</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1162,7 +1155,6 @@ tbody tr{cursor:pointer}
   </div>
 
 </aside>
-<div id="fixbar" class="on" aria-hidden="true"><div class="band"><span>施工中<small>還在改 · 下週繼續</small></span></div><button class="fx" id="fixX">施工中 · 收起 ✕</button></div>
 
 
 <main class="main">
@@ -2871,11 +2863,30 @@ function run(){
     const d10=(m10>0)?(px-m10)/m10*100:null,
           d20=(m20>0)?(px-m20)/m20*100:null,
           d60=(m60>0)?(px-m60)/m60*100:null;
+    let biasDay = null;        // 超跌／過熱已經連續第幾天（只有超跌區模式會算）
+    let biasFrom = null;       // 這一段是哪一天開始的（＝該算成「這日推薦」的那天）
     // 指標體檢榜點進來：只留這個指標最近真的觸發過的那幾檔
     if(PICKONLY){ if(!WINPICK||!WINPICK.set.has(code))continue; }
     // 超跌／過熱模式：只留離月線太遠的兩端，中間那一大段（-10%~+15%）統計上沒有意義
     if(BIASONLY){
       if(!(d20!=null&&(d20<BIAS_LO||d20>BIAS_HI)))continue;
+      /* 這檔「連續第幾天」維持在這個狀態。
+         勝率是用「買在當天收盤、抱 5 天」算的，那個「當天」指的是訊號第一次出現那天。
+         一檔跌破月線 10% 已經卡在那裡五天的股票，跟今天剛跌破的，是兩回事——
+         前者你已經錯過前面幾天的反彈（或它還在繼續跌）。不標出來，使用者無從分辨。 */
+      biasDay = 1;
+      biasFrom = null;
+      { const up = d20 > 0;
+        for(let k=2; k<=30; k++){
+          const idx = cut - k;      // ds[長度-k] 對應 DB.dates[cut-k]，跟 recent20() 同一個慣例
+          if(idx < 20 || ds[ds.length-k] !== DB.dates[idx]) break;   // 資料有洞就停住，不要猜
+          const pk = c[c.length-k], mk = ma(c.slice(0, c.length-k+1), 20);
+          if(!(mk > 0) || !(pk > 0)) break;
+          const bk = (pk - mk) / mk * 100;
+          if(up ? (bk > BIAS_HI) : (bk < BIAS_LO)) biasDay++; else break;
+        }
+        const fi = cut - biasDay;
+        biasFrom = (fi >= 0 && fi < DB.dates.length) ? DB.dates[fi] : null; }
       // ⚠ series() 會把沒資料的日子直接壓掉，所以 ma(c,20) 拿的是「最後 20 個有價格的點」，
       // 不是「最近 20 個交易日」。一檔停更三週的股票，它的月線是用跨好幾個月的點湊出來的，
       // 算出來的乖離率既不是今天的、也不是真的。乖離是這個模式的全部，所以這裡必須擋掉。
@@ -2883,7 +2894,7 @@ function run(){
     }
     cand.push({code,name:s.n,mkt:s.m,px,chg:prev?(px-prev)/prev*100:0,vol,ratio,r5,lamps,gap:gp,
       r30:p30?(px-p30)/p30*100:null,volTrend,near20High,hhll,wpat,
-      ma10:m10,ma20:m20,ma60:m60,d10,d20,d60,
+      ma10:m10,ma20:m20,ma60:m60,d10,d20,d60,bday:biasDay,bfrom:biasFrom,
       last:ds[ds.length-1], stale:ds[ds.length-1]!==baseDate,
       f:fv,i:iv,contD,days:c.length,
       sellD:SHORTONLY?contSellDays(code):0});
@@ -2946,6 +2957,14 @@ function run(){
       // 「看依據」是 <details>，但要展開的是它外面那塊，不然 summary 會被細節撐開、版面會歪
       const d=bb.querySelector('.bmore'), box=bb.querySelector('.bdetail');
       if(d&&box) d.addEventListener('toggle',()=>{ box.hidden=!d.open; });
+      // 「這日推薦」／「含還在區間內」：只換過濾條件，不用重跑整個篩選
+      bb.querySelectorAll('.bsegb').forEach(btn=>btn.onclick=()=>{
+        const v = btn.dataset.new === '1';
+        if (v === NEWONLY) return;
+        NEWONLY = v;
+        bb.querySelectorAll('.bsegb').forEach(x=>x.classList.toggle('on', (x.dataset.new==='1')===NEWONLY));
+        paintFunnel(); paintGroups(); paintTable(); paintPerf();
+      });
     } }
   paintFunnel(); paintGroups(); paintTable(); paintPerf();
   $('#foot').textContent=`資料日 ${fmtD(baseDate)}`;
@@ -2960,6 +2979,12 @@ const BIAS_LO=-10, BIAS_HI=15;
 /* 指標體檢榜點某一列之後，表格只留那個指標最近觸發過的股票。
    跟 BIASONLY 一樣，是一種「其他條件全關」的模式，差別在於過濾依據是一份代號名單。 */
 let PICKONLY=false, WINPICK=null;
+/* 超跌區：一段跌破只該算一次，算在它「觸發那天」。
+   一檔卡在 -15% 已經 26 天的股票，不是今天的新訊號——它的反彈（如果有）早就發生過了。
+   實測也是這樣：乖離 -15% 每段只取觸發日，53 段、勝率 74%、比大盤好 +3.34%；
+   而把卡在裡面的每一天都算一次，就會被少數幾段重複灌大。
+   所以預設只列「今天新觸發」的，想看全部再切過去。 */
+let NEWONLY=true;
 // 今天全市場有幾檔跌破 -15%／站上 +15%。超跌那個數字才是真正的開關，不是個股本身。
 let MKT_LO15=0, MKT_HI15=0;
 // 這次篩選裡，因為「最近 20 個交易日資料有洞」而被擋掉的檔數
@@ -2989,9 +3014,17 @@ function biasStats(){
     const m20=new Array(L).fill(null); {let t=0;
       for(let i=0;i<L;i++){t+=cc[i];if(i>=20)t-=cc[i-20];if(i>=19)m20[i]=t/20;}}
     const clean=t=>{for(let z=1;z<=20;z++)if(di[t-z]!==di[t]-z)return false;return true;};
+    let run=0, ep=0;
     for(let t=60;t<L;t++){
       if(!clean(t)||!m20[t])continue;
-      if((cc[t]-m20[t])/m20[t]*100 < -15){ LO[di[t]]++; SIG.push({k,i:di[t],px:cc[t]}); }
+      const bb=(cc[t]-m20[t])/m20[t]*100;
+      if(bb<-15){
+        LO[di[t]]++;
+        // 連續第幾天：前一個交易日要相連、而且當天也在超跌區
+        const prevHit = di[t-1]===di[t]-1 && m20[t-1] && (cc[t-1]-m20[t-1])/m20[t-1]*100 < -15;
+        if(prevHit) run++; else { run=1; ep++; }
+        SIG.push({k,i:di[t],px:cc[t],day:run,ep:k+'#'+ep});
+      } else run=0;
     }
   }
   // 同一天、同樣抱 5 天，全市場平均——用來算「比大盤好多少」
@@ -3011,6 +3044,26 @@ function biasStats(){
   });
   const now=MKT_LO15;
   const cur=buckets.find(b=>now>=b.lo&&now<=b.hi)||null;
+  /* 依「連續第幾天」分組現算。使用者問「推薦的是不是第一天」，
+     這張表直接回答，而且是用他自己載入的資料算的。
+     順便揭露一件事：勝率表把同一檔卡在超跌區的每一天都各算一次，
+     所以 466 筆其實只來自 187 段行情，數字會被少數幾段重複灌大。 */
+  const dayGrp=[[1,1,'第 1 天（今天剛觸發）'],[2,3,'第 2～3 天'],[4,7,'第 4～7 天'],[8,99,'第 8 天以上']];
+  const byDay=dayGrp.map(([lo,hi,lab])=>{
+    const S=SIG.filter(x=>x.day>=lo&&x.day<=hi&&base[x.i]!=null&&F(P[x.k][x.i+H]));
+    if(!S.length)return {lab,n:0};
+    const R=S.map(s2=>(P[s2.k][s2.i+H]/s2.px-1)*100);
+    const E=S.map((s2,j)=>R[j]-base[s2.i]);
+    return {lab,n:S.length,eps:new Set(S.map(s2=>s2.ep)).size,days:new Set(S.map(s2=>s2.i)).size,
+      win:R.filter(x=>x>0).length/R.length*100, med:med(R), exc:med(E)};
+  });
+  // 每一段只取第一筆：去掉重疊樣本之後還剩多少優勢
+  const firstOf={}; for(const x of SIG){ if(!firstOf[x.ep]||x.day<firstOf[x.ep].day)firstOf[x.ep]=x; }
+  const uniqS=Object.values(firstOf).filter(x=>base[x.i]!=null&&F(P[x.k][x.i+H]));
+  const uniqR=uniqS.map(s2=>(P[s2.k][s2.i+H]/s2.px-1)*100);
+  const uniq=uniqR.length>=15?{n:uniqS.length,
+    win:uniqR.filter(x=>x>0).length/uniqR.length*100, med:med(uniqR),
+    exc:med(uniqS.map((s2,j)=>uniqR[j]-base[s2.i]))}:null;
   // 停損到底要不要設——這是這一區唯一不能從體檢榜看到的東西，所以也現算
   const stop=[0,5,8].map(sp=>{
     const R=[];
@@ -3021,12 +3074,13 @@ function biasStats(){
     return {sp,n:R.length,win:R.length?R.filter(x=>x>0).length/R.length*100:0,med:med(R)};
   });
   BIAS_ST_KEY=key;
-  return BIAS_ST={buckets,cur,stop,total:SIG.length,
+  return BIAS_ST={buckets,cur,stop,byDay,uniq,total:SIG.length,
     span:DB.dates.length, d0:DB.dates[0], d1:DB.dates[N-1]};
 }
 function biasNote(){
   const ST=biasStats();
   const n=MKT_LO15;
+  const nNew=RESULT.filter(r=>r.bday===1).length, nAllB=RESULT.length;
   const sg=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
   /* 結論一律從現算的數字推出來，不寫死。
      「全市場一起倒才是機會，零星幾檔在倒是個股自己出事」——這句才是這一區的本體，
@@ -3046,6 +3100,12 @@ function biasNote(){
     else { word='今天不建議接'; col='#E8743B';
       why=`全市場 ${n} 檔跌破 -15%。這種日子 ${c.n} 次裡只有 ${c.win.toFixed(0)}% 上漲，中位 ${sg(c.med)}，不值得冒險。`; }
   }
+  /* 預設名單是「這日推薦」（每段只取觸發日），結論就要用同一個口徑，
+     不然畫面上的名單跟底下的勝率是兩種算法，對不起來。 */
+  if(ST&&ST.uniq&&NEWONLY&&n)
+    why+=`<br><span style="color:var(--muted)">用「一段只算一次」的口徑看：`
+      +`${ST.uniq.n} 段裡 <b>${ST.uniq.win.toFixed(0)}% 反彈</b>，中位 <b>${sg(ST.uniq.med)}</b>，`
+      +`比大盤好 <b>${sg(ST.uniq.exc)}</b>。</span>`;
   const rows=(ST?ST.buckets:[]).map(b=>{
     const now=ST&&ST.cur===b;
     if(!b.n)return `<tr class="none"><td>${b.lab}${now?'　<b>← 今天</b>':''}</td>
@@ -3056,6 +3116,21 @@ function biasNote(){
       <td class="m">${sg(b.med)}</td>
       <td class="m">${sg(b.exc)}</td>
       <td class="d">${b.days} 天／${b.n} 次</td></tr>`;}).join('');
+  const dayRows=(ST&&ST.byDay?ST.byDay:[]).map(b=>{
+    if(!b.n)return `<tr class="none"><td>${b.lab}</td><td colspan="4">這份資料裡沒出現過</td></tr>`;
+    if(b.n<15)return `<tr class="none"><td>${b.lab}</td><td colspan="4">只有 ${b.n} 次，樣本太少不列</td></tr>`;
+    return `<tr><td>${b.lab}</td><td class="w">${b.win.toFixed(0)}%</td><td class="m">${sg(b.med)}</td>`
+      +`<td class="m">${sg(b.exc)}</td><td class="d">${b.n} 次／${b.eps} 段</td></tr>`;}).join('')
+    || `<tr class="none"><td colspan="5">資料不足</td></tr>`;
+  /* 同一檔卡在超跌區，每一天都被算成一筆，所以「次數」會比真正的行情段數多很多。
+     把每段只取第一筆再算一次，才看得出優勢是真的、還是被少數幾段重複灌出來的。 */
+  const uniqLine = (ST&&ST.uniq)
+    ? `<b>去掉重複：</b>上面的「次數」是把同一檔的每一天各算一次，`
+      +`所以 ${ST.total} 次其實只來自 ${ST.uniq.n} 段行情。`
+      +`每段只取第一天重算：勝率 <b>${ST.uniq.win.toFixed(0)}%</b>、中位 <b>${sg(ST.uniq.med)}</b>、`
+      +`比大盤好 <b>${sg(ST.uniq.exc)}</b>。`
+      +`兩個數字差很多，就代表優勢是靠少數幾段一直被重複算出來的。`
+    : '';
   const stArr=(ST?ST.stop:[]).filter(x=>x.n>=20);
   const stBest=stArr.length?stArr.reduce((a,x)=>x.med>a.med?x:a):null;
   const st=stArr.map(x=>
@@ -3066,6 +3141,11 @@ function biasNote(){
      <span class="bmain"><b style="color:${col}">${word}</b><em>${why}</em></span>
      <details class="bmore"><summary>看依據</summary></details>
    </div>
+   <div class="bseg">
+     <button class="bsegb${NEWONLY?' on':''}" data-new="1">這日推薦 <em>${nNew}</em></button>
+     <button class="bsegb${NEWONLY?'':' on'}" data-new="0">含還在區間內 <em>${nAllB}</em></button>
+     <s>一段跌破只算一次，算在觸發那天。卡在裡面第 N 天的，反彈早就發生過了。</s>
+   </div>
    <div class="bdetail" hidden>
      <p class="bfoot">表格<b>上半</b>是跌破月線 ${BIAS_LO}% 以上的超跌股，<b>下半</b>是漲過 +${BIAS_HI}% 的過熱股（手上有的想想要不要減碼，<b>但別放空</b>）。
      ${MKT_HI15?`今天過熱的有 ${MKT_HI15} 檔。`:''}
@@ -3073,6 +3153,12 @@ function biasNote(){
      <table class="biastbl"><thead><tr>
        <th>當天全市場 -15% 的檔數</th><th>5 日勝率</th><th>報酬中位</th><th>比大盤好</th><th>出現過</th>
      </tr></thead><tbody>${rows}</tbody></table>
+     <p class="bfoot"><b>「第幾天」那一欄：</b>名單上每一檔看起來都一樣新，但有的今天才剛跌破、
+     有的已經卡在那裡八天。下面把它們分開算（一樣是買在當天收盤、抱 5 天）：</p>
+     <table class="biastbl"><thead><tr>
+       <th>連續第幾天</th><th>5 日勝率</th><th>報酬中位</th><th>比大盤好</th><th>次數／段數</th>
+     </tr></thead><tbody>${dayRows}</tbody></table>
+     ${uniqLine?`<p class="bfoot">${uniqLine}</p>`:''}
      <p class="bfoot"><b>決定能不能接的是左邊那個數字</b>——全市場一起倒才是機會，零星幾檔在倒是個股自己出事。
      「出現過」愈少代表樣本愈少愈不可靠，兩三天的樣本不要當成必然。</p>
      <p class="bfoot"><b>停損要不要設（實測）：</b>${st}
@@ -3147,6 +3233,7 @@ function sortedRaw(){
   let R=(SHORTONLY||BIASONLY||PICKONLY)?RESULT
     :TAB==='f'?RESULT.filter(r=>r.f>0):TAB==='i'?RESULT.filter(r=>r.i>0):RESULT;
   if(GROUP_FILTER)R=R.filter(r=>classify(r)===GROUP_FILTER);
+  if(BIASONLY&&NEWONLY)R=R.filter(r=>r.bday===1);
   return[...R].sort((a,b)=>{const k=SORT.k;let x=a[k],y=b[k];
   if(k==='lamps'){x=a.lamps.filter(Boolean).length;y=b.lamps.filter(Boolean).length;}
   // 缺口欄依「發生日期」排序（新→舊），不是依缺口幅度；沒缺口的排最後
@@ -3185,11 +3272,12 @@ function paintPerf(){
 
 /* 欄名一律縮短，括號裡的說明改掛在滑鼠提示上——15 欄要塞進一個畫面，標題是最省得掉的地方 */
 const COLS=[['code','代號'],['name','名稱'],['px','收盤'],['chg','漲跌%'],['vol','量'],
-  ['ratio','量比'],['gap','缺口'],['pat','型態'],['r30','30日%'],['lamps','均線'],['d10','生命線'],['d20','月線'],['pick','深度 · 回月線'],['d60','季線'],['flee','你的狀態'],['f','外資'],['i','投信'],['cont','法人']];
+  ['ratio','量比'],['gap','缺口'],['pat','型態'],['r30','30日%'],['lamps','均線'],['d10','生命線'],['d20','月線'],['pick','深度 · 回月線'],['bday','第幾天'],['d60','季線'],['flee','你的狀態'],['f','外資'],['i','投信'],['cont','法人']];
 const COL_TIP={code:'股票代號',name:'股票名稱',px:'收盤價',chg:'今日漲跌幅',vol:'成交量（張）',
   ratio:'量比＝今日量 ÷ 均量',gap:'多缺口（近幾日內）',pat:'型態 1／2',r30:'近 30 交易日漲跌幅',
   lamps:'站上 5／10／20／60 日均線（亮＝站上）',d10:'收盤離生命線 10MA 幾 %（負＝已跌破）',
   d20:'收盤離月線 20MA 幾 %（負＝已跌破）',d60:'收盤離季線 60MA 幾 %（負＝已跌破）',
+  bday:'這檔已經連續第幾天維持超跌（或過熱）。勝率是用「訊號第一天買、抱 5 天」算的，所以第 1 天才對得上那個數字；第 3 天才看到，前面兩天的反彈你已經錯過了',
   pick:'這一檔跌多深（或漲多兇），以及從現價走回月線還要幾 %——那就是「漲回月線就走」的出場目標。今天能不能接看表格上方那塊，不在這欄重複',
   flee:'手上有這檔的話現在是什麼狀況——生命線與月線雙雙跌破時才會出現',
   f:'外資買賣超（張）',i:'投信買賣超（張）',cont:'外資投信同步連買／連賣天數'};
@@ -3201,6 +3289,23 @@ const COL_TIP={code:'股票代號',name:'股票名稱',px:'收盤價',chg:'今�
      ① 跌多深（或漲多兇）—— 分三段，對應回測的三個門檻。只給段位，不重印百分比，
         因為隔壁「月線」欄已經有那個數字了。
      ② 回到月線還要走多少 —— 就是「漲回月線就走」那個出場價的距離 */
+/* 「第幾天」欄：使用者問「推薦的是不是第一天？不然我哪知道哪個是第一天」。
+   這是對的疑問——名單上每一檔看起來都一樣新，但有的是今天剛跌破，
+   有的已經卡在那裡八天了，那是兩回事。
+   注意：不要預設「第 1 天比較好」。實測 -15% 的第 1 天確實最好（比大盤好 +3.2%），
+   但 -10% 的第 1 天反而是 -0.28%。所以這一欄只負責講事實，好壞交給依據區的實測表。 */
+function dayCell(r){
+  const d=r.bday;
+  if(d==null)return '<span style="color:var(--dim)">—</span>';
+  const cls = d===1 ? 'd1' : d<=3 ? 'd2' : 'd3';
+  const from = r.bfrom ? fmtD(r.bfrom).slice(5) : '';
+  const tip = d===1
+    ? '今天才剛進入這個狀態（昨天還沒有）。這一檔算「這日推薦」。'
+    : `這一段是 ${from||'較早'} 觸發的，到今天已經第 ${d} 天。反彈（如果有）多半已經發生過了，`
+      +`所以它不算今天的新訊號。`;
+  return `<span class="bday ${cls}" title="${tip}">`
+    +`第 ${d} 天<em>${d===1?'這日推薦':(from?from+' 觸發':'已 '+d+' 天')}</em></span>`;
+}
 function pickCell(r){
   const b=r.d20;
   if(b==null)return '<span style="color:var(--dim)">—</span>';
@@ -3289,7 +3394,7 @@ function paintTable(){
     // ⚠ 法人那三欄是「使用者要求拿掉」，不是因為實測沒用——快取裡法人只有 6 天，
     //   可用樣本只有 2 筆，根本驗不了它對乖離訊號有沒有加分。等法人歷史存夠再回來測。
     if(BIASONLY)['ratio','gap','pat','lamps','vol','r30','d10','d60','flee','f','i','cont'].forEach(k=>dead.add(k));
-    else dead.add('pick');
+    else { dead.add('pick'); dead.add('bday'); }
   }
   let h='<table><thead><tr>'+COLS.map(([k,t])=>
     `<th data-k="${k}" class="${SORT.k===k?'on':''}" title="${(COL_TIP[k]||t).replace(/"/g,'')}${k==='ratio'?`（${VOLBASE} 日均量）`:k==='gap'?`（近 ${$('#gapDays').value} 日）`:k==='cont'?(SHORTONLY?'':`（連買 ${CONT_DAYS} 日標記）`):''}　點標題可排序">${t}${SORT.k===k?(SORT.d<0?' ▾':' ▴'):''}</th>`).join('')+'</tr></thead><tbody>';
@@ -3322,6 +3427,7 @@ function paintTable(){
     `<td class="${r.d10>0?'up':r.d10<0?'dn':''}" title="生命線(10MA) ${r.ma10!=null?r.ma10.toFixed(2):'—'}">${r.d10==null?'—':(r.d10>0?'+':'')+r.d10.toFixed(2)}</td>`+
     `<td class="${r.d20>0?'up':r.d20<0?'dn':''}" title="月線(20MA) ${r.ma20!=null?r.ma20.toFixed(2):'—'}">${r.d20==null?'—':(r.d20>0?'+':'')+r.d20.toFixed(2)}</td>`+
     `<td class="pickcell">${BIASONLY?pickCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
+    `<td class="bdaycell">${BIASONLY?dayCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
     `<td class="${r.d60>0?'up':r.d60<0?'dn':''}" title="季線(60MA) ${r.ma60!=null?r.ma60.toFixed(2):'—'}">${r.d60==null?'—':(r.d60>0?'+':'')+r.d60.toFixed(2)}</td>`+
     `<td class="fleecell">${
        flee?`<span class="fleetag t${tier}" title="破月線 ${deep.toFixed(1)}%。${fleeWhy}">${fleeTxt}<em>${fleeNm}</em></span>`
@@ -7101,6 +7207,7 @@ function winPick(nm){
   if(!row.pick.length){
     WINPICK={nm,set:new Set(),today:0,exc:row.exc,n:row.n,hold:row.hold,empty:true,row,shown:0};
     PICKONLY=true; paintPickBar(); winPaint(R);
+    scrollToPick();
     return;
   }
   PICKONLY=true; GAPONLY=false; CONTONLY=false; SHORTONLY=false; BIASONLY=false;
@@ -7110,6 +7217,17 @@ function winPick(nm){
        const sb=$('#btnShort'); if(sb)sb.classList.remove('on'); }catch(e){}
   SORT={k:'chg',d:-1};
   paintPickBar(); winPaint(R); run();
+  scrollToPick();
+}
+/* 點了左邊的指標，右邊要自己捲到說明那一塊。
+   不然在長頁面上點完什麼都沒發生，看起來像沒反應——其實結果在上面幾千像素外。 */
+function scrollToPick(){
+  const el=$('#pickBar')||$('#tblwrap'); if(!el)return;
+  const soft=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+  requestAnimationFrame(()=>{
+    const y=el.getBoundingClientRect().top+scrollY-14;
+    scrollTo({top:Math.max(0,y),behavior:soft?'smooth':'auto'});
+  });
 }
 function winClearPick(){
   PICKONLY=false; WINPICK=null; paintPickBar();
@@ -7203,25 +7321,6 @@ async function winGo(){
     $('#winRun').onclick=()=>{ WIN_AUTO_DONE=''; winGo(); };
     const redo=()=>{ if($('#winTbl').innerHTML) winGo(); };
     $('#winWin').onchange=redo;
-  } }
-/* 施工條：角度與長度跟著視窗算，真的從左上角拉到右下角 */
-function fixbarFit(){
-  const w=$('#fixbar'); if(!w||!w.classList.contains('on'))return;
-  const b=w.querySelector('.band'); if(!b)return;
-  const W=innerWidth, H=innerHeight;
-  const deg=Math.atan2(H,W)*180/Math.PI;        // 左上→右下的實際斜率
-  const len=Math.sqrt(W*W+H*H)+80;              // 對角線長度，兩端留一點
-  b.style.width=len+'px';
-  b.style.transform=`translate(-50%,-50%) rotate(${deg}deg)`;
-}
-{ const w=$('#fixbar');
-  if(w){
-    fixbarFit();
-    addEventListener('resize',fixbarFit);
-    /* 斜帶是純裝飾（整條 pointer-events:none），要收起請按角落那顆——
-       會旋轉又會閃的東西當點擊目標很難按。 */
-    const t=w.querySelector('#fixX');
-    if(t)t.onclick=()=>{ w.classList.remove('on'); };
   } }
 
 </script>
