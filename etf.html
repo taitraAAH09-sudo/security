@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETF 成分強弱台 V36</title>
+<title>ETF 成分強弱台 V37</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
@@ -156,11 +156,15 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 .stampsrc{font-size:12px;color:#8a8f98;font-weight:400}
 .cmp button{padding:3px 9px;font-size:12px;border-radius:12px}
 .cmp button.on{color:#fff}
+button.kick{background:#EEF4FF;border:1px solid #93B4E8;color:#1B4F8A;font-weight:700}
+button.kick:hover{background:#DCE8FF}
+button.kick.run{background:#FFF7E0;border-color:#F0C36D;color:#8A5A00;animation:kickp 1.4s ease-in-out infinite}
+@keyframes kickp{0%,100%{opacity:1}50%{opacity:.55}}
 </style>
 </head>
 <body>
 <header>
-  <h1>ETF 成分強弱台</h1><span class="ver">V36</span>
+  <h1>ETF 成分強弱台</h1><span class="ver">V37</span>
   <span class="sub">輸入 ETF 代號 → 拆開成分股逐檔跟大盤比 → 告訴你現在是優勢還是劣勢</span>
   <span id="stTag" class="hidden"></span>
 </header>
@@ -175,9 +179,10 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
     <button class="primary" id="go">分析</button>
     <button id="refresh" title="重新抓今天的成分與最新收盤">重新抓資料</button>
     <button id="scanAll" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d" title="把下面所有 ETF 一次更新完，按鈕全部上色">⚡ 一鍵更新全部</button>
+    <button class="kick" data-only="全部" title="平常雲端每小時自動檢查；日期不對時按這顆，叫雲端現在就去抓（台股收盤＋ETF 成分，約 10～20 分鐘）">☁️ 叫雲端重抓</button>
     <span style="display:inline-flex;flex-direction:column;line-height:1.35">
       <span id="lastScan" class="stamp"></span>
-      <span class="stampnote">※ 雲端每天下午 4 點抓當天收盤、晚上 7 點更新 ETF 成分；之前按會是前一天的</span>
+      <span class="stampnote">※ 雲端每小時自動檢查，不是最新就補抓（GitHub 排程有時會延遲）。日期不對可按「☁️ 叫雲端重抓」</span>
     </span>
   </div>
   <div class="row" style="margin-top:10px;gap:8px"><span class="muted">常見：</span><span id="chips" class="row" style="gap:8px"></span></div>
@@ -280,10 +285,11 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
       <div><h2 style="font-size:20px">美股七巨頭 vs 大盤</h2>
         <div class="row" style="margin-top:8px;gap:10px">
           <button id="usRefresh" class="primary" style="background:#fca311;border-color:#fca311;color:#14213d">⚡ 更新全部</button>
+          <button class="kick" data-only="美股七巨頭" title="平常雲端每小時自動檢查；日期不對時按這顆，叫雲端現在就去抓（美股，約 1～3 分鐘）">☁️ 叫雲端重抓</button>
           <span style="display:inline-flex;flex-direction:column;line-height:1.35">
             <span id="usLast" class="stamp"></span>
-            <span class="stampnote">※ 美股約台灣清晨 5 點收盤。雲端每天 <b>台北 07:03</b> 自動抓前一晚的收盤（GitHub 排程，有時會延遲幾小時）。<br>
-            ※ 「更新全部」會重新讀取雲端最新的資料檔；美股資料由雲端排程每天自動更新。</span>
+            <span class="stampnote">※ 美股約台灣清晨 5 點收盤，雲端每小時自動檢查補抓（GitHub 排程有時會延遲幾小時）。<br>
+            ※ 「更新全部」＝重新讀雲端的資料檔；日期不對就按「☁️ 叫雲端重抓」，雲端會馬上去抓。</span>
           </span>
         </div>
         <div id="usStale" style="margin-top:8px"></div>
@@ -332,7 +338,7 @@ body.st-bear header{background:#0f7a2a} body.st-go header{background:#c62828} bo
 </div>
 </main>
 <script>
-const VERSION = 'V36';
+const VERSION = 'V37';
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.querySelector('h1 + .ver'); if(v) v.textContent=VERSION; });
 const KEEP_DAYS = 320; // 本機最多存幾個交易日，超過刪最舊的
 const BUILTIN = {
@@ -1475,6 +1481,52 @@ $('#scRange').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; 
 $('#usRange').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; usDays=+b.dataset.n; renderUS(); };
 $('#usTw').onchange = ()=>renderUS();
 $('#usRefresh').onclick = ()=>renderUS(true);
+
+/* ───── V37：叫雲端重抓（第二條路）─────
+   平常靠 GitHub 排程每小時自動跑；日期不對時按這顆，頁面直接通知 GitHub 立刻執行一次。
+   需要一組 GitHub 權杖（只開 Actions 讀寫、只限 security 這個 repo），第一次貼上後只存在這台電腦。 */
+const KICK_API = 'https://api.github.com/repos/taitraAAH09-sudo/security/actions/workflows/etf-cloud.yml/dispatches';
+const KICK_KEY = 'ghKickToken';
+async function cloudKick(btn){
+  if(btn.classList.contains('run')) return;
+  let tok = ''; try{ tok = localStorage.getItem(KICK_KEY) || ''; }catch(e){}
+  if(!tok){
+    tok = (prompt('第一次使用：請貼上 GitHub 權杖（github_pat_ 開頭）\n只需要「Actions：讀寫」權限、只限 security 這個 repo。之後這台電腦不會再問。')||'').trim();
+    if(!tok) return;
+  }
+  const only = btn.dataset.only || '全部';
+  const old = btn.textContent;
+  btn.classList.add('run'); btn.textContent = '⏳ 通知雲端中…';
+  try{
+    const r = await fetch(KICK_API, { method:'POST', headers:{ 'Authorization':'Bearer '+tok, 'Accept':'application/vnd.github+json', 'Content-Type':'application/json' },
+      body: JSON.stringify({ ref:'main', inputs:{ only } }) });
+    if(r.status === 401 || r.status === 403 || r.status === 404){
+      try{ localStorage.removeItem(KICK_KEY); }catch(e){}
+      throw new Error(r.status===401 ? '權杖不對或已過期，請再按一次重新貼上' : '權杖沒有 Actions 權限（或不是 security 這個 repo），請再按一次重新貼上');
+    }
+    if(r.status !== 204) throw new Error('GitHub 回應 '+r.status);
+    try{ localStorage.setItem(KICK_KEY, tok); }catch(e){}
+  }catch(e){ btn.classList.remove('run'); btn.textContent = old; alert('沒叫成功：'+e.message); return; }
+  // 等雲端跑完：每 30 秒看一次 health.json，有新的「手動」紀錄就重新讀資料
+  const t0 = Date.now(); btn.textContent = '☁️ 雲端抓取中…';
+  const tick = async ()=>{
+    const min = Math.round((Date.now()-t0)/60000);
+    btn.textContent = '☁️ 雲端抓取中…' + (min ? min+' 分' : '');
+    let H = null;
+    for(const b of CLOUD_BASES){ try{ H = JSON.parse(await fetchWithTimeout(b+'health.json?t='+Date.now(), 15000)); if(H) break; }catch(e){} }
+    const run = H && (H.runs||[])[0];
+    const done = run && run.trigger === 'workflow_dispatch' && new Date(run.t).getTime() >= t0 - 60e3;
+    if(done || Date.now()-t0 > 40*60e3){
+      btn.classList.remove('run'); btn.textContent = old;
+      if(done){ alert('✅ 雲端抓完了，重新讀取最新資料'); location.reload(); }
+      else alert('雲端還沒跑完（超過 40 分鐘）。可能 GitHub 在排隊，稍後按「更新全部」再看看。');
+      return;
+    }
+    setTimeout(tick, 30000);
+  };
+  setTimeout(tick, 45000);
+}
+document.querySelectorAll('button.kick').forEach(b => b.onclick = () => cloudKick(b));
 $('#usBench').onclick = e=>{ const b=e.target.closest('button'); if(!b) return; usBench=b.dataset.k; renderUS(); };
 
 function renderChips(){
