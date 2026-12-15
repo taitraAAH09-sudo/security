@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>點名台 V49</title>
+<title>點名台 V50</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -167,7 +167,7 @@ a.btn{text-decoration:none;display:inline-block}
 <body>
 <header><div class="wrap">
   <div>
-    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V49</span></h1>
+    <h1>點名台 <span style="font-family:var(--num);font-size:17px;color:var(--muted);font-weight:600">V50</span></h1>
     <p>以川普、馬斯克、黃仁勳為主，加上聯準會與財經官員的鷹鴿發言，抓出被點名的公司與產業，判多空並帶出台股概念股。</p>
   </div>
   <div class="right"><span class="dot" id="syncDot"><i></i><span>連線中</span></span></div>
@@ -470,7 +470,7 @@ async function showAuto(){
     const hrs = (Date.now() - a.at) / 3600000;
     if (hrs >= 6) stale = `<div style="margin-top:6px;padding:7px 10px;border-radius:5px;background:rgba(224,110,110,.12);border:1px solid rgba(224,110,110,.45);color:#e08a8a;line-height:1.7">
       ⚠ <b>已經 ${hrs >= 24 ? Math.floor(hrs/24) + " 天" : Math.round(hrs) + " 小時"}沒有自動更新了</b>（排程塞車，GitHub 常常延遲甚至跳過整班）。
-      <b>日期不對就自己按上面的「更新」</b>，不用等它。</div>`;
+      <b>日期不對就自己按上面的「更新」</b>，或 <button type="button" onclick="trumpKick(this)" style="background:#1f3b63;border:1px solid #4d7cc2;color:#cfe0ff;font-weight:700;border-radius:6px;padding:3px 10px;cursor:pointer">☁️ 叫雲端立刻重抓</button></div>`;
   }
   $("#autoInfo").innerHTML = `☁ 雲端每 4 小時自動抓一次（台北 00:33／04:33／08:33／12:33／16:33／20:33），不開網頁也會跑。`
     + (a && a.text ? `上次自動：<b>${esc(a.text)}</b>，看了 ${a.read||0} 則、挑出 ${a.calls||0} 個點名（${esc(a.mode||"")}）${a.failed?`，<span style="color:var(--up)">${a.failed} 則失敗</span>`:""}${a.deferred?`，<span style="color:var(--muted)">${a.deferred} 則因 AI 忙線留到下次補讀</span>`:""}。${a.aiNote?`<span style="color:var(--up)">${esc(a.aiNote)}</span>`:""}` : "")
@@ -478,6 +478,39 @@ async function showAuto(){
     + stale;
   if (a && a.text) $("#lastRun").textContent = "上次更新 " + a.text + (LAST && !String(LAST).includes("雲端") ? "／手動 " + LAST : "");
 }
+/* V50：叫 GitHub 雲端立刻跑一次（跟 ETF 成分強弱台共用同一組權杖，那邊貼過這裡就不用再貼） */
+const KICK_KEY = "ghKickToken";
+window.trumpKick = async function(btn){
+  if (btn.dataset.busy) return;
+  let tok = ""; try{ tok = localStorage.getItem(KICK_KEY) || ""; }catch(e){}
+  if (!tok){ tok = (prompt("第一次使用：請貼上 GitHub 權杖（github_pat_ 開頭）\n跟 ETF 成分強弱台同一組；之後這台電腦不會再問") || "").trim(); if (!tok) return; }
+  btn.dataset.busy = "1"; btn.textContent = "⏳ 通知雲端中…";
+  let before = 0; try{ const a = await fbGet("autoRun"); before = (a && a.at) || 0; }catch(e){}
+  try{
+    const r = await fetch("https://api.github.com/repos/taitraAAH09-sudo/security/actions/workflows/trumpcalls-cloud.yml/dispatches", {
+      method:"POST", headers:{ "Authorization":"Bearer "+tok, "Accept":"application/vnd.github+json", "Content-Type":"application/json" },
+      body: JSON.stringify({ ref:"main" }) });
+    if (r.status === 401 || r.status === 403 || r.status === 404){ try{ localStorage.removeItem(KICK_KEY); }catch(e){} throw new Error(r.status===401 ? "權杖不對或過期，再按一次重新貼上" : "權杖沒有 Actions 權限，再按一次重新貼上"); }
+    if (r.status !== 204) throw new Error("GitHub 回應 " + r.status);
+    try{ localStorage.setItem(KICK_KEY, tok); }catch(e){}
+  }catch(e){ delete btn.dataset.busy; btn.textContent = "☁️ 叫雲端立刻重抓"; alert("沒叫成功：" + e.message); return; }
+  const t0 = Date.now();
+  const tick = async () => {
+    const min = Math.floor((Date.now()-t0)/60000);
+    btn.textContent = "☁️ 雲端抓取中（約 5～15 分鐘）" + (min ? "，已等 " + min + " 分" : "") + "…";
+    let a = null; try{ a = await fbGet("autoRun"); }catch(e){}
+    if (a && a.at && a.at > before){
+      try{ const [c, ps] = await Promise.all([fbGet("calls"), fbGet("posts")]);
+        if (ps && typeof ps === "object") POSTS = { ...POSTS, ...ps };
+        if (c && typeof c === "object"){ CALLS = { ...CALLS, ...c }; await purgeKeyword(); cache(); render(); } }catch(e){}
+      showAuto(); return;
+    }
+    if (Date.now()-t0 > 40*60000){ delete btn.dataset.busy; btn.textContent = "☁️ 雲端還在排隊，稍後再按一次"; return; }
+    setTimeout(tick, 30000);
+  };
+  btn.style.animation = "none"; setTimeout(tick, 45000);
+  btn.textContent = "☁️ 已叫雲端重抓（約 5～15 分鐘）…";
+};
 // 網頁開著：每 10 分鐘向後台拿一次，雲端抓到新的就自己出現
 setInterval(async () => {
   try{
