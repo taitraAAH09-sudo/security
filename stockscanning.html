@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V316</title>
+<title>盤後篩選台 V317</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -242,8 +242,15 @@ a{color:var(--amber)}
 .homeboard .calwrap{margin-top:10px}
 .calcell{position:relative;min-height:64px;border:1px solid var(--line);border-radius:6px;padding:3px 5px;background:var(--panel2);display:flex;flex-direction:column;gap:1px}
 .calcell .cvs,.calcell .cns{display:none}
-.calcell.nonew{border-style:dashed;opacity:.85}
-.cnone{font-size:9px;font-weight:800;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 4px;white-space:nowrap}
+/* 「無新單」＝這天有推薦，但都已經在追蹤中。
+   以前只是虛線＋淡化，看起來像「這天壞掉了」。給它自己的框跟顏色，
+   讓它看得出是一種正常狀態，而不是缺資料。用靛紫，跟漲跌的紅綠分開。 */
+.calcell.nonew{border-style:solid;border-color:rgba(123,116,214,.5);opacity:1;
+  background:linear-gradient(180deg,rgba(123,116,214,.10),transparent 62%)}
+.calcell.nonew:hover{border-color:rgba(123,116,214,.85)}
+.calcell.nonew .cnf,.calcell.nonew .cns{color:#9A93E6}
+.cnone{font-size:9px;font-weight:800;color:#9A93E6;border:1px solid rgba(123,116,214,.55);
+  background:rgba(123,116,214,.14);border-radius:4px;padding:1px 5px;white-space:nowrap}
 @media(max-width:760px){.cnone{display:none}}
 .calsum .sc{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px 14px;flex:1;min-width:130px}
 .calsum .sc s{text-decoration:none;color:var(--dim);font-size:11px;display:block}
@@ -673,6 +680,15 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .phold.on{color:var(--paper);border-color:var(--amber);background:rgba(224,163,60,.12)}
 .pbcases{margin-top:9px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .pbcases s{text-decoration:none;font-size:11px;color:var(--dim);margin-right:2px}
+.pbcases{display:block}
+.pdays{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px}
+.pday{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:74px;
+  background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 9px;line-height:1.3}
+.pday b{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--paper)}
+.pday i{font-style:normal;font-size:10px;color:var(--dim)}
+.pday em{font-style:normal;font-family:var(--mono);font-size:14px;font-weight:800;color:var(--muted)}
+.pday s{text-decoration:none;font-size:10px;color:var(--dim)}
+.pday.up em{color:var(--up)} .pday.dn em{color:var(--down)}
 .pcase{font-family:var(--mono);font-size:11.5px;color:var(--dim);background:var(--panel);
   border:1px solid var(--line);border-radius:5px;padding:3px 8px;white-space:nowrap}
 .pcase b{font-weight:700;color:var(--muted)}
@@ -961,7 +977,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V316</span>
+    <h1>盤後篩選台</h1><span class="ver">V317</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -3394,6 +3410,14 @@ function paintTable(){
     // ⚠ 法人那三欄是「使用者要求拿掉」，不是因為實測沒用——快取裡法人只有 6 天，
     //   可用樣本只有 2 筆，根本驗不了它對乖離訊號有沒有加分。等法人歷史存夠再回來測。
     if(BIASONLY)['ratio','gap','pat','lamps','vol','r30','d10','d60','flee','f','i','cont'].forEach(k=>dead.add(k));
+    else if(PICKONLY&&WINPICK){
+      /* 點進某個指標之後，表格應該只留「跟這個指標有關」的欄位。
+         以前只有超跌區模式會收欄位，從體檢榜點進來卻是整排 20 欄全開——
+         你是來看乖離的，量比、缺口、法人買超跟這個判斷無關，擺在那裡只是干擾。 */
+      const keep=new Set(PICK_KEEP[WINPICK.nm]||[]);
+      ['ratio','gap','pat','lamps','vol','r30','d10','d20','d60','flee','f','i','cont','pick','bday']
+        .forEach(k=>{ if(!keep.has(k))dead.add(k); });
+    }
     else { dead.add('pick'); dead.add('bday'); }
   }
   let h='<table><thead><tr>'+COLS.map(([k,t])=>
@@ -7155,6 +7179,25 @@ function winScan(hold,win){
 }
 /* 最佳天數落在哪，就是什麼型態的操作。這是給操作的人看的標籤，不是統計名詞。 */
 const WIN_STYLE={3:'極短打',5:'短線',10:'波段',20:'長抱'};
+/* 每個指標點進去之後，表格要額外留哪幾欄。沒列到的一律收起來。
+   代號／名稱／收盤／漲跌%／量 是永遠都在的，不在這裡列。 */
+const PICK_KEEP={
+  '乖離 -15% 以下':['d20','pick','bday'],
+  '乖離 -10% 以下':['d20','pick','bday'],
+  '乖離 +15% 以上':['d20','pick','bday'],
+  '爆量收紅':['ratio'],
+  '向上跳空缺口':['gap'],
+  '缺口＋多頭排列':['gap','lamps'],
+  '多頭排列':['lamps','d10','d20','d60'],
+  '站上月線':['lamps','d20'],
+  '站上季線':['lamps','d60'],
+  '5日線上穿 20日線':['lamps','d20'],
+  '創 20 日新高':['r30'],
+  '連 4 天收黑':['r30'],
+  '跌破布林下軌':['d20'],
+  'RSI6 低檔鈍化':[], 'RSI6 高檔鈍化':[], 'RSI5 ≤ 20':[],
+  'MACD 黃金交叉':[], 'KD 低檔黃金交叉':[],
+};
 function winPaint(R){
   const col=r=> (r.weak||r.n<60) ? '#9AA7BD' : r.exc>=WIN_COST ? '#4F8CC9' : r.exc>0 ? '#9AA7BD' : '#E8743B';
   const sg=v=>(v>=0?'+':'')+v.toFixed(2)+'%';
@@ -7266,16 +7309,28 @@ function paintPickBar(){
   const cmp=WIN_HOLDS.map(h=>per[h]
     ? '<span class="phold'+(h===w.hold?' on':'')+'">'+h+'天 <em>'+sg(per[h].excMed)+'</em></span>'
     : '').join('');
-  const cs=(r.cases||[]).slice(0,10).map(c=>
-    '<span class="pcase"><b>'+c.code+'</b> '+String(c.d).slice(4,6)+'/'+String(c.d).slice(6)
-    +' <em class="'+(c.ret>0?'up':c.ret<0?'dn':'')+'">'+sg(c.ret)+'</em></span>').join('');
+  /* 以前這一排是「一檔一個小方塊」，十個方塊看不出一件事：
+     哪一天推了幾檔、那一批後來是賺還是賠。改成按日期彙總，一天一格。 */
+  const byDate={};
+  (r.cases||[]).forEach(c=>{ (byDate[c.d]||(byDate[c.d]=[])).push(c); });
+  const dates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a));
+  const mid=a=>{const z=[...a].sort((x,y)=>x-y);
+    return z.length%2?z[(z.length-1)/2]:(z[z.length/2-1]+z[z.length/2])/2;};
+  const cs=dates.map(d=>{
+    const g=byDate[d], m=mid(g.map(x=>x.ret)), up=g.filter(x=>x.ret>0).length;
+    const k=m>0?'up':m<0?'dn':'';
+    return `<span class="pday ${k}" title="${g.map(x=>x.code+' '+sg(x.ret)).join('　')}">`
+      +`<b>${String(d).slice(4,6)}/${String(d).slice(6)}</b>`
+      +`<i>推 ${g.length} 檔</i>`
+      +`<em>${sg(m)}</em>`
+      +`<s>${up}/${g.length} 漲</s></span>`;}).join('');
   b.innerHTML='<div class="pickbar">'
     +'<div class="pbhd"><b>'+w.nm+'</b>'
       +'<span class="pbv" style="color:'+vcol+';border-color:'+vcol+'">'+verdict+'</span>'
       +'<button class="px" id="pickX">✕ 回到原本的篩選</button></div>'
     +'<div class="pbwhy">'+why+'</div>'
     +(cmp?'<div class="pbcmp"><s>抱幾天最好（比大盤好多少）</s>'+cmp+'</div>':'')
-    +(cs?'<div class="pbcases"><s>最近幾次的實際結果（'+w.hold+'天後）</s>'+cs+'</div>':'')
+    +(cs?'<div class="pbcases"><s>每天推了幾檔、'+w.hold+' 天後怎樣（中位）</s><div class="pdays">'+cs+'</div></div>':'')
     +'<div class="pbnow">'+(w.empty
         ? '最近 5 個交易日一檔都沒觸發，所以下面沒東西可看。'
         : '下面表格是<b>最近 5 個交易日剛出現、結果還沒出來的 '
