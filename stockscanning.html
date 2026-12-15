@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V317</title>
+<title>盤後篩選台 V318</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -638,6 +638,11 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .winr .wv{font-family:var(--mono);font-size:12px;text-align:right;color:var(--muted)}
 .winr .wx{font-family:var(--mono);font-size:12px;font-weight:700;text-align:right}
 .winr.thin{opacity:.5}
+.ckbtn{margin-left:8px}
+#winBlk.flash{outline:2px solid var(--amber);outline-offset:3px;border-radius:8px;
+  animation:ckflash 1.4s ease-out 1}
+@keyframes ckflash{0%,40%{background:rgba(224,163,60,.16)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){#winBlk.flash{animation:none}}
 .winr .wn small b.wsty{color:var(--amber);font-weight:700;margin-right:5px}
 .winr .wn small em.wwarn{font-style:normal;color:#E8743B;margin-left:5px}
 .winr .wv b{color:var(--paper);font-weight:700}
@@ -684,6 +689,21 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .pdays{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px}
 .pday{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:74px;
   background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 9px;line-height:1.3}
+.pday{cursor:pointer;font:inherit;text-align:center}
+.pday:hover{border-color:var(--muted)}
+.pday.on{border-color:var(--amber);background:rgba(224,163,60,.12)}
+.pdhint{font-style:normal;color:var(--amber)}
+.pdet{margin-top:9px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:9px 12px}
+.pdh{font-size:12px;color:var(--dim);padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.pdh b{color:var(--paper)} .pdh span{margin-left:4px}
+.pdr{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:baseline;padding:3px 0;font-size:13px}
+.pdr b{font-family:var(--mono);color:var(--muted);font-weight:700}
+.pdr span{color:var(--paper)}
+.pdr em{font-style:normal;font-family:var(--mono);font-weight:700;color:var(--muted)}
+.pdr em.up{color:var(--up)} .pdr em.dn{color:var(--down)}
+.pdsum{margin-top:8px;font-size:12px;color:var(--dim)}
+.pdsum b{font-family:var(--mono);font-size:14px}
+.pdsum b.up{color:var(--up)} .pdsum b.dn{color:var(--down)}
 .pday b{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--paper)}
 .pday i{font-style:normal;font-size:10px;color:var(--dim)}
 .pday em{font-style:normal;font-family:var(--mono);font-size:14px;font-weight:800;color:var(--muted)}
@@ -977,7 +997,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V317</span>
+    <h1>盤後篩選台</h1><span class="ver">V318</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -986,6 +1006,7 @@ tbody tr{cursor:pointer}
   <div class="hbtnbar">
     <span class="stepwrap s1"><span class="steptip"><b>① 先按這裡讀取</b><i>⬇</i></span><button class="loadbtn" id="btnLoad" title="從雲端讀取最新資料（不用重新抓）"><small class="ldate" id="loadDate">資料 —</small><span id="loadTxt">⬇ 載入最新</span></button></span>
     <span class="stepwrap s2"><span class="steptip"><b>② 再按這裡</b><i>⬇</i></span><button class="helpbtn" id="btnEasy">🔰 系統每日推薦</button></span>
+    <button class="helpbtn ckbtn" id="btnCheck" title="跳到左邊的指標體檢榜，看每個指標在這份資料裡實測的成績">📋 指標體檢榜</button>
     <i class="hbreak"></i>
     <span class="mktstr" id="strTwse" title="點一下更新：大盤（加權指數）站上幾條均線">大盤<i class="ststub">大型權值股</i> <b>—</b></span>
   </div>
@@ -2883,9 +2904,10 @@ function run(){
     let biasFrom = null;       // 這一段是哪一天開始的（＝該算成「這日推薦」的那天）
     // 指標體檢榜點進來：只留這個指標最近真的觸發過的那幾檔
     if(PICKONLY){ if(!WINPICK||!WINPICK.set.has(code))continue; }
-    // 超跌／過熱模式：只留離月線太遠的兩端，中間那一大段（-10%~+15%）統計上沒有意義
-    if(BIASONLY){
-      if(!(d20!=null&&(d20<BIAS_LO||d20>BIAS_HI)))continue;
+    /* 「連續第幾天」在兩種情況都要算：超跌區模式，以及從體檢榜點乖離那幾列進來。
+       V317 只在 BIASONLY 算，結果從體檢榜點進去時整欄都是「—」——欄位留著卻沒有值。 */
+    const needBias = BIASONLY || (PICKONLY && WINPICK && /^乖離/.test(WINPICK.nm));
+    if(needBias && d20!=null){
       /* 這檔「連續第幾天」維持在這個狀態。
          勝率是用「買在當天收盤、抱 5 天」算的，那個「當天」指的是訊號第一次出現那天。
          一檔跌破月線 10% 已經卡在那裡五天的股票，跟今天剛跌破的，是兩回事——
@@ -2903,9 +2925,12 @@ function run(){
         }
         const fi = cut - biasDay;
         biasFrom = (fi >= 0 && fi < DB.dates.length) ? DB.dates[fi] : null; }
-      // ⚠ series() 會把沒資料的日子直接壓掉，所以 ma(c,20) 拿的是「最後 20 個有價格的點」，
-      // 不是「最近 20 個交易日」。一檔停更三週的股票，它的月線是用跨好幾個月的點湊出來的，
-      // 算出來的乖離率既不是今天的、也不是真的。乖離是這個模式的全部，所以這裡必須擋掉。
+    }
+    if(BIASONLY){
+      if(!(d20!=null&&(d20<BIAS_LO||d20>BIAS_HI)))continue;
+      /* ⚠ series() 會把沒資料的日子直接壓掉，所以 ma(c,20) 拿的是「最後 20 個有價格的點」，
+         不是「最近 20 個交易日」。一檔停更三週的股票，它的月線是用跨好幾個月的點湊出來的，
+         算出來的乖離率既不是今天的、也不是真的。乖離是這個模式的全部，這裡必須擋掉。 */
       if(!recent20(ds,cut)){ BIAS_SKIP++; continue; }
     }
     cand.push({code,name:s.n,mkt:s.m,px,chg:prev?(px-prev)/prev*100:0,vol,ratio,r5,lamps,gap:gp,
@@ -3450,8 +3475,8 @@ function paintTable(){
     `<td><span class="lamps">${['5','10','20','60'].map((l,i)=>`<i class="${r.lamps[i]?'on':''}" data-l="${l}"></i>`).join('')}</span></td>`+
     `<td class="${r.d10>0?'up':r.d10<0?'dn':''}" title="生命線(10MA) ${r.ma10!=null?r.ma10.toFixed(2):'—'}">${r.d10==null?'—':(r.d10>0?'+':'')+r.d10.toFixed(2)}</td>`+
     `<td class="${r.d20>0?'up':r.d20<0?'dn':''}" title="月線(20MA) ${r.ma20!=null?r.ma20.toFixed(2):'—'}">${r.d20==null?'—':(r.d20>0?'+':'')+r.d20.toFixed(2)}</td>`+
-    `<td class="pickcell">${BIASONLY?pickCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
-    `<td class="bdaycell">${BIASONLY?dayCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
+    `<td class="pickcell">${r.bday!=null?pickCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
+    `<td class="bdaycell">${r.bday!=null?dayCell(r):'<span style="color:var(--dim)">—</span>'}</td>`+
     `<td class="${r.d60>0?'up':r.d60<0?'dn':''}" title="季線(60MA) ${r.ma60!=null?r.ma60.toFixed(2):'—'}">${r.d60==null?'—':(r.d60>0?'+':'')+r.d60.toFixed(2)}</td>`+
     `<td class="fleecell">${
        flee?`<span class="fleetag t${tier}" title="破月線 ${deep.toFixed(1)}%。${fleeWhy}">${fleeTxt}<em>${fleeNm}</em></span>`
@@ -7319,18 +7344,35 @@ function paintPickBar(){
   const cs=dates.map(d=>{
     const g=byDate[d], m=mid(g.map(x=>x.ret)), up=g.filter(x=>x.ret>0).length;
     const k=m>0?'up':m<0?'dn':'';
-    return `<span class="pday ${k}" title="${g.map(x=>x.code+' '+sg(x.ret)).join('　')}">`
+    return `<button class="pday ${k}" data-d="${d}" title="點開看這天推了哪幾檔">`
       +`<b>${String(d).slice(4,6)}/${String(d).slice(6)}</b>`
       +`<i>推 ${g.length} 檔</i>`
       +`<em>${sg(m)}</em>`
-      +`<s>${up}/${g.length} 漲</s></span>`;}).join('');
+      +`<s>${up}/${g.length} 漲</s></button>`;}).join('');
+  /* 「至少我點進去可以看到你當初推薦誰」——日期格只給了彙總，不給名單等於沒交代。
+     點開就列出那天每一檔的代號、名稱與後來的報酬，最後一行加總。 */
+  const allCases=(r.cases||[]);
+  const sumAll=allCases.length?allCases.reduce((a,x)=>a+x.ret,0):0;
+  const detail=dates.map(d=>{
+    const g=byDate[d].slice().sort((a,b)=>b.ret-a.ret);
+    const sum=g.reduce((a,x)=>a+x.ret,0);
+    return `<div class="pdet" data-d="${d}" hidden>`
+      +`<div class="pdh">${String(d).slice(4,6)}/${String(d).slice(6)} 推了 ${g.length} 檔　`
+      +`<b>合計 ${sg(sum)}</b>　<span>平均 ${sg(sum/g.length)}</span></div>`
+      +g.map(c=>`<div class="pdr"><b>${c.code}</b><span>${c.nm||''}</span>`
+        +`<em class="${c.ret>0?'up':c.ret<0?'dn':''}">${sg(c.ret)}</em></div>`).join('')
+      +`</div>`;}).join('')
+    + (allCases.length?`<div class="pdsum">這 ${dates.length} 天、${allCases.length} 檔全部加總 `
+        +`<b class="${sumAll>0?'up':sumAll<0?'dn':''}">${sg(sumAll)}</b>`
+        +`（平均每檔 ${sg(sumAll/allCases.length)}）</div>`:'');
   b.innerHTML='<div class="pickbar">'
     +'<div class="pbhd"><b>'+w.nm+'</b>'
       +'<span class="pbv" style="color:'+vcol+';border-color:'+vcol+'">'+verdict+'</span>'
       +'<button class="px" id="pickX">✕ 回到原本的篩選</button></div>'
     +'<div class="pbwhy">'+why+'</div>'
     +(cmp?'<div class="pbcmp"><s>抱幾天最好（比大盤好多少）</s>'+cmp+'</div>':'')
-    +(cs?'<div class="pbcases"><s>每天推了幾檔、'+w.hold+' 天後怎樣（中位）</s><div class="pdays">'+cs+'</div></div>':'')
+    +(cs?'<div class="pbcases"><s>每天推了幾檔、'+w.hold+' 天後怎樣（中位）　<i class="pdhint">點日期看當初推了誰</i></s>'
+      +'<div class="pdays">'+cs+'</div>'+detail+'</div>':'')
     +'<div class="pbnow">'+(w.empty
         ? '最近 5 個交易日一檔都沒觸發，所以下面沒東西可看。'
         : '下面表格是<b>最近 5 個交易日剛出現、結果還沒出來的 '
@@ -7341,6 +7383,13 @@ function paintPickBar(){
               +' 檔因為資料有洞或上市太短被主篩選擋掉</span>' : '')+'。')
     +'</div></div>';
   const x=$('#pickX'); if(x)x.onclick=winClearPick;
+  b.querySelectorAll('.pday').forEach(btn=>btn.onclick=()=>{
+    const d=btn.dataset.d, box=b.querySelector(`.pdet[data-d="${d}"]`);
+    const open=box&&box.hidden;
+    b.querySelectorAll('.pdet').forEach(e=>e.hidden=true);
+    b.querySelectorAll('.pday').forEach(e=>e.classList.remove('on'));
+    if(open){ box.hidden=false; btn.classList.add('on'); }
+  });
 }
 let WIN_KEY='';
 /* 一進來就自己算好，不用按。只有真的沒資料時才留著那顆按鈕當退路。
@@ -7370,6 +7419,17 @@ async function winGo(){
   try{ const R=winScan(0,win); WIN_CACHE[WIN_KEY]=R; winPaint(R); }
   catch(e){ $('#winMkt').innerHTML='<b>算不出來：</b>'+(e&&e.message||e); }
   finally{ WIN_BUSY=false; btn.textContent=old; btn.disabled=false; }
+}
+/* 體檢榜在左欄很下面，常常根本看不到它存在。頂部給一顆鈕：
+   按了直接展開並捲過去，順便把那一塊閃一下，眼睛才跟得上。 */
+{ const cb=$('#btnCheck'), wb0=$('#winBlk');
+  if(cb&&wb0) cb.onclick=()=>{
+    wb0.classList.add('flash');
+    setTimeout(()=>wb0.classList.remove('flash'),1400);
+    const soft=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+    wb0.scrollIntoView({behavior:soft?'smooth':'auto',block:'center'});
+    try{ winAuto(); }catch(e){}
+  };
 }
 { const wb=$("#winBlk");
   if(wb){ wb.querySelector('h2').onclick=()=>wb.classList.toggle('open');
