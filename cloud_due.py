@@ -69,11 +69,18 @@ def main():
     md = m7.get('dates') or []
     mag7_have = md[-1] if isinstance(md, list) and md else ''
 
-    # ── ETF 成分股 → etf_holdings.json。成分股變動慢，用「檔案多久沒動」判斷，一天一次就夠
+    # ── ETF 成分股 → etf_holdings.json。成分股變動慢，一天一次就夠
+    # 12/15 修：以前看「檔案修改時間」，但 GitHub 每次 checkout 都把檔案時間設成「現在」，
+    # 所以永遠判成剛更新、永遠跳過（成分股卡在 12/10）。改看檔案裡寫的 updated。
+    age_h = 1e9
     try:
-        age_h = (datetime.now().timestamp() - os.path.getmtime('etf_holdings.json')) / 3600
+        hu = (jload('etf_holdings.json') or {}).get('updated') or ''
+        t = datetime.fromisoformat(hu)
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=TPE)
+        age_h = (datetime.now(TPE) - t).total_seconds() / 3600
     except Exception:
-        age_h = 1e9
+        pass
 
     due = {
         'market':   market_have < tw,
