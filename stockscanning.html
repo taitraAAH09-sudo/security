@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>盤後篩選台 V318</title>
+<title>盤後篩選台 V319</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -638,6 +638,9 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--amber);out
 .winr .wv{font-family:var(--mono);font-size:12px;text-align:right;color:var(--muted)}
 .winr .wx{font-family:var(--mono);font-size:12px;font-weight:700;text-align:right}
 .winr.thin{opacity:.5}
+.runhint{font-size:11px;color:var(--dim);line-height:1.65;margin-top:7px;padding:7px 9px;
+  border-left:2px solid var(--line);background:var(--panel2);border-radius:0 5px 5px 0}
+.runhint b{color:var(--paper)}
 .ckbtn{margin-left:8px}
 #winBlk.flash{outline:2px solid var(--amber);outline-offset:3px;border-radius:8px;
   animation:ckflash 1.4s ease-out 1}
@@ -997,7 +1000,7 @@ tbody tr{cursor:pointer}
 
 <div class="top">
   <div class="brand">
-    <h1>盤後篩選台</h1><span class="ver">V318</span>
+    <h1>盤後篩選台</h1><span class="ver">V319</span>
     <span class="quota" id="quota" title="本機資料用量">
       <i id="quotaBar"></i><b id="quotaTxt">—</b>
     </span>
@@ -1071,6 +1074,8 @@ tbody tr{cursor:pointer}
   <div class="blk">
     <h2>更新資料</h2>
     <button class="btn" id="btnFetch">更新並篩選</button>
+    <div class="runhint">平常<b>不用按</b> —— 雲端每天 18:03 自動更新，網頁開著也會自己換成最新。<br>
+      <b>上面的日期跟今天對不起來，再按這顆。</b></div>
     <button class="btn ghost sm" id="btnStop" style="display:none">停止</button>
     <div class="bar"><i id="pbar"></i></div>
     <div class="log" id="log">尚未抓過資料。</div>
@@ -4688,7 +4693,15 @@ const FB_PW_H='aymt76';   // 密碼雜湊（不放明碼）
 const FB_AUTH_KEY='twstk2_fbauth';
 function pwHash(t){let h=5381;for(const ch of String(t))h=((h*33)^ch.charCodeAt(0))>>>0;return (h^0x5bd1e995).toString(36);}
 function fbDevAuthed(){try{return localStorage.getItem(FB_AUTH_KEY)===FB_PW_H;}catch(e){return false;}}
-function fbSetAuth(on){try{on?localStorage.setItem(FB_AUTH_KEY,FB_PW_H):localStorage.removeItem(FB_AUTH_KEY);}catch(e){} paintFbAuth();}
+/* V319：授權這台裝置，本來就是在說「我要這台自動上傳」。
+   以前還要另外去設定裡勾「自動同步」，兩道開關，結果常常是
+   畫面寫著已授權、實際上一次都沒傳。現在授權就一起把同步打開。 */
+function fbSetAuth(on){
+  try{on?localStorage.setItem(FB_AUTH_KEY,FB_PW_H):localStorage.removeItem(FB_AUTH_KEY);}catch(e){}
+  const c=$('#fbAuto');
+  if(c && on && !c.checked){ c.checked=true; try{fbSaveCfg();}catch(e){} }
+  paintFbAuth();
+}
 /* 自動上傳要兩個條件同時成立：這台裝置授權過（fbDevAuthed）＋ 設定裡的「自動同步」有開（#fbAuto）。
    以前只顯示前者，所以會出現「畫面寫著已授權自動上傳，結果根本不會上傳」——
    因為自動同步被關掉了，而那個勾在要密碼的設定面板裡，平常根本看不到。
@@ -6967,6 +6980,14 @@ $('#btnTour').onclick=tourStart;
   $('#guard').querySelectorAll('input,select,button').forEach(x=>x.disabled=true);
   const cfg=await store.get(KEY3);
   if(cfg){$('#fbUrl').value=cfg.url||'';if(cfg.path)$('#fbPath').value=cfg.path;$('#fbAuto').checked=cfg.auto!==false;}
+  /* 這台已經授權過，就把同步補開起來。
+     舊設定裡 auto 可能是 false（以前兩道開關分開時被關掉的），
+     留著它只會讓「已授權」變成空頭支票：畫面說會自動上傳，實際上不會。 */
+  if(fbDevAuthed() && !$('#fbAuto').checked){
+    $('#fbAuto').checked=true;
+    try{ await fbSaveCfg(); }catch(e){}
+    fbLog('這台已授權，自動同步一併打開（更新完會自己上傳）。');
+  }
   paintStrip(); paintFbAuth();
   if(!$('#fbAuto').checked&&fbEnd())checkCloudNewer();
   if($('#fbAuto').checked){
