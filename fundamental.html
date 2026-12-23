@@ -399,15 +399,15 @@ body.touring header > .tlit{opacity:1;position:relative;border-radius:9px;
 <div class="wrap">
 
 <header>
-  <h1>法人卡位選股台</h1><span class="ver" id="vtag">V75</span>
+  <h1>法人卡位選股台</h1><span class="ver" id="vtag">V76</span>
   <div class="hspace"></div>
   <div class="modebtns" id="modeBtns">
     <button class="mbtn on" data-mode="chip" title="投信在買誰、我進場的成本跟他們差多遠">卡位模式</button>
     <button class="mbtn" data-mode="fund" title="不看籌碼，只看營收獲利與估值">純基本面</button>
     <button class="mbtn" data-mode="momo" title="不看法人，只看技術面四關有沒有轉強">動能趨勢</button>
   </div>
-  <button class="ldbtn" id="btnLoad" title="只讀雲端，不連證交所，幾秒就好"><span class="ldpill" id="ldPill">檢查雲端…</span><b>⬇ 載入最新</b></button>
-  <button class="btn pri" id="btnRun" title="雲端沒有的日子才去證交所抓，抓完自動存上雲端">更新並篩選</button>
+  <button class="ldbtn" id="btnLoad" title="讀雲端每天自動存好的資料，幾秒就好。打開網頁會自動做"><span class="ldpill" id="ldPill">同步中…</span><b>⬇ 載入最新</b></button>
+  <button class="btn pri" id="btnRun" title="先讀雲端；雲端還沒到的日子，直接問證交所先頂著">更新並篩選</button>
   <div class="hspace"></div>
   <button class="btn" id="btnFund">強制重抓基本面</button>
   <button class="btn" id="btnHot" data-chiponly="1">強勢版 15 檔</button>
@@ -424,7 +424,7 @@ body.touring header > .tlit{opacity:1;position:relative;border-radius:9px;
   <button class="tab" data-p="p3">選股邏輯</button>
 </div>
 
-<div id="status">按右上「更新並篩選」開始。第一次會抓約 60 個交易日的法人與行情，大概兩三分鐘；之後只補新的日子。</div>
+<div id="status">正在自動讀取雲端資料，第一次約十幾秒。資料每天自動更新，日期不對時請按「更新並篩選」。</div>
 
 <div id="vintage" class="vint"></div>
 
@@ -449,7 +449,7 @@ body.touring header > .tlit{opacity:1;position:relative;border-radius:9px;
     <label class="chk"><input type="checkbox" id="fNoFin" checked>排除金融股</label>
     <label class="chk"><input type="checkbox" id="fNoLoss" checked>排除虧損</label>
     <label class="chk chiponly"><input type="checkbox" id="fTrustOnly" checked>只看投信有買的</label>
-    <label class="chk"><input type="checkbox" id="fOTC">上市＋上櫃一起抓（V51 起預設關，因為你的網路沒設代理連不上上櫃；只查上市不用勾，想連上櫃再勾＋設代理）</label>
+    <label class="chk"><input type="checkbox" id="fOTC" checked>包含上櫃</label>
     <label class="chk"><input type="checkbox" id="fHasFund" checked>只看基本面有資料的</label>
   </div>
   <div class="frow" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">
@@ -608,8 +608,7 @@ body.touring header > .tlit{opacity:1;position:relative;border-radius:9px;
     <div class="fld"><label>回溯交易日數</label><input type="number" id="fDays" value="60" min="10" max="120"><div style="font-size:11px;color:var(--dim2);margin-top:3px">V63 起預設 60（原 25）。動能趨勢模式至少要 40 根 K 棒 MACD 才收斂；60 天也讓「季線在最下」這類 MA60 判斷有值可算。</div></div>
     <button class="btn pri" id="btnProbe">探測所有端點</button>
     <button class="btn" id="btnClear">清空本機快取</button>
-    <button class="btn" id="btnFixHoliday">清除雲端的「非交易日」誤標</button>
-    <div style="color:var(--dim);font-size:12px;padding-bottom:6px;max-width:500px">
+        <div style="color:var(--dim);font-size:12px;padding-bottom:6px;max-width:500px">
       逐支端點呼叫一次，顯示能不能直連（CORS）、回傳幾筆、第一筆的真實欄位名稱。欄位對不上時把這裡的 key 回報給我。
     </div>
   </div>
@@ -628,14 +627,14 @@ body.touring header > .tlit{opacity:1;position:relative;border-radius:9px;
 
   <div class="fbrow">
     <div class="fld" style="flex:1">
-      <label>Firebase Realtime Database 網址（抓過的日子存這裡，換裝置不必重抓）</label>
+      <label>Firebase 網址（V76 起只放基本面備份與作帳名單；每日行情改讀 GitHub 上的檔案）</label>
       <input type="text" id="fbUrl" placeholder="https://security-9481e-default-rtdb.asia-southeast1.firebasedatabase.app">
     </div>
-    <label class="chk"><input type="checkbox" id="fbOn">啟用雲端快取</label>
-    <label class="chk"><input type="checkbox" id="fbOnly">只讀雲端（完全不連證交所）</label>
+    <label class="chk"><input type="checkbox" id="fbOn">啟用 Firebase</label>
+    <label class="chk"><input type="checkbox" id="fbOnly">只讀雲端（不問證交所）</label>
     <button class="btn" id="btnFbAuto">自動偵測網址</button>
     <button class="btn" id="btnFbTest">測試連線</button>
-    <button class="btn pri" id="btnFbPush">把本機資料全部灌上雲端</button>
+    <button class="btn pri" id="btnFbPush">把基本面上傳到 Firebase</button>
     <div id="fbState" style="font-size:12px;color:var(--dim);padding-bottom:6px"></div>
   </div></div>
   <div id="bandOut"></div>
@@ -655,7 +654,7 @@ body.touring header > .tlit{opacity:1;position:relative;border-radius:9px;
    ========================================================================== */
 /* 版號只在這裡改一次，標題與右上角徽章都從這裡推出去。
    每交付一版就 +1。 */
-const VER = 'V75';
+const VER = 'V76';
 document.getElementById('vtag').textContent = VER;
 document.title = '法人卡位選股台 ' + VER;
 
@@ -907,7 +906,7 @@ function cacheInfo(){
 
 /* ==========================================================================
    Firebase 雲端快取
-   每個交易日各存一筆 /kawei/days/{YYYYMMDD}，抓過就不再跟證交所要。
+   V76 起每日行情不存這裡（改讀 etfdata/x）。
    基本面快照存 /kawei/fund。規則需允許讀寫。
    ========================================================================== */
 const FB_KEY = 'kawei_fb_v3';
@@ -1173,198 +1172,149 @@ async function fbTest(){
     const saved = FB.on; FB.on = true;
     await fbPut('kawei/_ping', stamp);
     const back = await fbGet('kawei/_ping');
-    const idx = await fbGet('kawei/days');
     FB.on = saved;
-    const n = idx ? Object.keys(idx).length : 0;
     el.innerHTML = (back === stamp)
-      ? `<span style="color:#8fe0ad">讀寫都通</span>，雲端已存 <b style="color:var(--tx)">${n}</b> 個交易日。`
+      ? '<span style="color:#8fe0ad">讀寫都通</span>'
       : '<span style="color:#ff9d9d">寫得進去但讀回來不一致</span>';
   }catch(e){
     el.innerHTML = `<span style="color:#ff9d9d">${e.message}</span>　（多半是資料庫規則沒開放讀寫）`;
   }
 }
 
-/* 只讀雲端：完全不碰證交所。
-   給網路擋掉 TWSE 的人用——由另一個人在通的網路上灌滿雲端，這裡純粹下載。 */
-async function loadFromCloud(fails){
-  let days = 0;
-  setStatus('讀取雲端索引…', true, false, 5);
-  let index = null;
-  try{ index = await fbGet('kawei/days?shallow=true'); }
-  catch(e){ fails.push(`Firebase 索引：${e.message}`); }
-  if(!index){
-    // shallow 不支援時退而求其次，整包拉下來
-    try{ index = await fbGet('kawei/days'); }catch(e){ fails.push(`Firebase 讀 days：${e.message}`); }
-  }
-  if(!index){ return {days:0, fund:0}; }
-
-  const all = Object.keys(index).sort();
-  const have = new Set(DATA.dates);
-  const want = all.slice(-Math.max(+document.getElementById('fDays').value || 25, 25));
-  const need = want.filter(d => !have.has(d));
-
-  for(let i=0;i<need.length;i++){
-    const d = need[i];
-    setStatus(`從雲端讀 ${d}（${i+1}/${need.length}）`, true, false, 5 + Math.round(i/Math.max(need.length,1)*70));
-    try{
-      const day = await fbGet('kawei/days/' + d);
-      if(day && day.ins && day.px){ pushDay(d, day.ins, day.px); days++; }
-    }catch(e){ fails.push(`Firebase 讀 ${d}：${e.message}`); }
-  }
-
-  setStatus('讀取雲端基本面快照…', true, false, 80);
-  let fund = 0;
-  try{
-    const snap = await fbGet('kawei/fund');
-    // 唯讀模式不管快照多舊都收，因為這裡本來就沒有重抓的能力
-    if(snap && snap.data){
-      for(const c in snap.data){
-        const src = snap.data[c], dst = fRec(c);
-        ['name','ind','mkt','rev','is','bs','val','co'].forEach(k => { if(src[k]) dst[k] = src[k]; });
-        fund++;
-      }
-      DATA.fundAt = snap.at || Date.now();
-    }
-  }catch(e){ fails.push(`Firebase 讀基本面：${e.message}`); }
-
-  setStatus('讀取雲端三率歷史…', true, false, 90);
-  try{
-    const hist = await fbGet('kawei/hist');
-    if(hist){ DATA.hist = DATA.hist || {}; for(const p in hist) DATA.hist[p] = Object.assign({}, hist[p], DATA.hist[p]||{}); }
-  }catch(e){ fails.push(`Firebase 讀三率歷史：${e.message}`); }
-
-  return {days, fund, cloudDays: all.length};
-}
-
-/* 把本機已有的東西一次全部灌上雲端。
-   給「在通的網路上跑一次」的那個人用，跑完同事就有得讀了。 */
 /* ==========================================================================
-   V74：雲端最新（跟盤後選股台一樣的「載入最新」）
-   任何人掃過一次，資料就留在 /kawei/days，另外記一筆 /kawei/meta
-   {last:最新交易日, at, fundAt}。之後打開網頁只讀雲端、不再重掃。
+   V76：每天自動更新，跟盤後篩選台、ETF 台讀同一份雲端檔案
+   etfdata/x/YYYY-MM-DD.json 由 GitHub 排程在收盤後存好（上市＋上櫃、開高低收量、外資、投信），
+   funddata/ 是每天自動抓的營收、財報、本益比。網頁只負責讀，不用再連證交所、不用代理。
+
+   為什麼不再讀 Firebase 的 kawei/days：
+   12/09 起攤位圖選股台的自動程式也寫那個位置，單位是「股」、沒有開高低價；
+   這支一直把它當「張」讀，買賣超會放大 1000 倍、投信成本與 KD 也算不準。
    ========================================================================== */
+const XRAW = 'https://raw.githubusercontent.com/taitraAAH09-sudo/security/main/';
+const DATA_SRC = 'x1';                       // 快取來源代號；不同就代表是舊格式，要整批重讀
+let XIDX = null, FMETA = null;
+async function repoGet(path, fresh){
+  let err = null;
+  for(const b of (location.protocol === 'file:' ? [XRAW] : ['', XRAW])){
+    try{
+      const res = await fetch(b + path + (fresh ? '?t=' + Date.now() : ''), {cache: fresh ? 'no-store' : 'default'});
+      if(res.ok) return await res.json();
+      err = new Error('HTTP ' + res.status);
+    }catch(e){ err = e; }
+  }
+  throw err || new Error('讀不到');
+}
+/* 一天的檔案 → 這支用的格式。成交量與買賣超由「股」換成「張」 */
+function xDay(rec, names){
+  const px = {}, ins = {};
+  for(const [k, mk] of [['T','上市'],['O','上櫃']]) for(const c in (rec[k] || {})){
+    const v = rec[k][c];
+    if(!v || v[3] === null) continue;
+    px[c] = {o:v[0], h:v[1], l:v[2], c:v[3], v:(v[4] || 0) / 1000, n:names[c] || ''};
+    const f = fRec(c); f.mkt = mk; if(names[c]) f.name = names[c];
+  }
+  for(const k of ['I','J']) for(const c in (rec[k] || {})) ins[c] = {f:(rec[k][c][0] || 0) / 1000, t:(rec[k][c][1] || 0) / 1000};
+  return {px, ins};
+}
+/* 雲端每日資料：缺哪天補哪天；最近 3 天如果雲端有重寫過（補上櫃或法人）也會重讀。回傳新讀了幾天 */
+async function syncDays(quiet, fails){
+  XIDX = await repoGet('etfdata/x/index.json', true);
+  if(DATA.src !== DATA_SRC){ DATA.dates = []; DATA.px = {}; DATA.ins = {}; DATA.tmp = {}; DATA.src = DATA_SRC; DATA.xAt = ''; }
+  DATA.tmp = DATA.tmp || {};
+  const span = Math.max(+document.getElementById('fDays').value || 60, 60);
+  const days = XIDX.days.slice(-span), have = new Set(DATA.dates), changed = DATA.xAt !== XIDX.updated,
+        refill = (XIDX.jok || 0) - (DATA.jok || 0) > 3;      // 雲端一次補了很多天的上櫃法人 → 全部重讀
+  const need = days.filter((d, i) => { const k = d.replace(/-/g,'');
+    return refill || !have.has(k) || DATA.tmp[k] || (changed && i >= days.length - 3); });
+  let got = 0, bad = 0;
+  for(let i = 0; i < need.length; i += 6){
+    const batch = need.slice(i, i + 6);
+    if(!quiet || need.length > 5) setStatus(`讀取每日資料 ${Math.min(i + 6, need.length)}/${need.length} 天`, true, false, Math.round(i / need.length * 80));
+    const res = await Promise.all(batch.map(d => repoGet('etfdata/x/' + d + '.json', refill || (changed && d >= days[days.length - 3]))
+      .then(v => [d, v]).catch(e => { bad++; fails.push(`${d}：${e.message}`); return [d, null]; })));
+    for(const [d, rec] of res) if(rec && rec.T){
+      const k = d.replace(/-/g,''), x = xDay(rec, XIDX.names || {});
+      pushDay(k, x.ins, x.px); delete DATA.tmp[k]; got++;
+    }
+  }
+  if(!bad){ DATA.xAt = XIDX.updated; DATA.jok = XIDX.jok || 0; }
+  // 只留最近 130 個交易日，快取不會無限變大
+  const extra = DATA.dates.length - 130;
+  if(extra > 0){
+    DATA.dates.splice(0, extra);
+    for(const o of [DATA.px, DATA.ins]) for(const c in o) for(const k in o[c]) o[c][k].splice(0, extra);
+  }
+  if(got) momoClearAll();
+  return got;
+}
+/* 雲端每日基本面。還沒有這份檔案時（排程還沒上傳），退回讀 Firebase 舊快照 */
+async function syncFund(fails){
+  const KEYS = ['name','ind','rev','is','bs','val','co','foreignPct'];
+  const put = data => { for(const c in data){ const a = data[c], b = fRec(c);
+    KEYS.forEach(k => { if(a[k] !== undefined && a[k] !== null && a[k] !== '') b[k] = a[k]; }); if(!b.mkt && a.mkt) b.mkt = a.mkt; } };
+  const mergeHist = h => { DATA.hist = DATA.hist || {}; for(const p in (h || {})) DATA.hist[p] = Object.assign({}, DATA.hist[p] || {}, h[p]); };
+  try{ FMETA = await repoGet('funddata/meta.json', true); }catch(e){ FMETA = null; }
+  if(FMETA && FMETA.at){
+    if(DATA.fundAt === FMETA.at && fundLooksLoaded()) return false;
+    const q = await repoGet('funddata/fund.json', true); put(q.data || {});
+    try{ mergeHist(await repoGet('funddata/hist.json', true)); }catch(e){ fails.push('三率歷史：' + e.message); }
+    DATA.fundAt = FMETA.at;
+    return true;
+  }
+  if(!fbReady()) return false;
+  try{
+    const at = await fbGet('kawei/fund/at');
+    if(!at || (at <= (DATA.fundAt || 0) && fundLooksLoaded())) return false;
+    const q = await fbGet('kawei/fund'); put((q && q.data) || {}); DATA.fundAt = at;
+    mergeHist(await fbGet('kawei/hist'));
+    return true;
+  }catch(e){ fails.push('基本面：' + e.message); return false; }
+}
 function mmdd(d){ return d ? d.slice(4,6) + '/' + d.slice(6,8) : '—'; }
 function localLast(){ return DATA.dates[DATA.dates.length-1] || ''; }
 
-/* 雲端上「真的有資料」的交易日。shallow 查詢下，物件回 true、
-   字串 'holiday' 原樣回來，所以只收 true 就能濾掉非交易日標記。 */
-async function cloudDayKeys(){
-  const idx = await fbGet('kawei/days?shallow=true');
-  if(!idx) return [];
-  return Object.keys(idx).filter(k => /^\d{8}$/.test(k) && idx[k] === true).sort();
+/* 一律用台北時間（人在國外也一樣） */
+function tpe(t){ return new Date((t === undefined ? Date.now() : +new Date(t)) + 8*3600e3); }
+function tpeStr(t){ const z = tpe(t).toISOString(); return z.slice(5,7) + '/' + z.slice(8,10) + ' ' + z.slice(11,16); }
+/* 最近一個應該收好盤的平日。18:00 前算前一個（不處理國定假日） */
+function expectDay(h){
+  const d = tpe(); if(d.getUTCHours() < (h || 18)) d.setUTCDate(d.getUTCDate() - 1);
+  while(d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0,10).replace(/-/g,'');
 }
-async function cloudMeta(){
-  let meta = null;
-  try{ meta = await fbGet('kawei/meta'); }catch(e){}
-  if(meta && meta.last) return meta;
-  // 舊資料沒有 meta：從索引推出來
-  const keys = await cloudDayKeys();
-  return keys.length ? {last: keys[keys.length-1], at:0, fundAt:0, derived:true} : null;
-}
-async function fbWriteMeta(){
-  if(!fbReady() || fbOnlyMode() || !DATA.dates.length) return;
-  try{
-    const old = await fbGet('kawei/meta') || {};
-    const last = localLast() > (old.last || '') ? localLast() : old.last;
-    await fbPut('kawei/meta', {last, at: Date.now(),
-      fundAt: Math.max(DATA.fundAt || 0, old.fundAt || 0)});
-  }catch(e){}
-}
-
 function setPill(txt, cls){
   const el = document.getElementById('ldPill');
   if(!el) return;
   el.textContent = txt;
   el.className = 'ldpill' + (cls ? ' ' + cls : '');
 }
-/* 只看雲端最新是哪天，不下載。用來決定小標籤怎麼寫。 */
-async function refreshPill(){
-  if(!fbReady()){ setPill('雲端未啟用', 'warn'); return null; }
-  try{
-    const meta = await cloudMeta();
-    if(!meta){ setPill('雲端還是空的', 'warn'); return null; }
-    const loc = localLast();
-    if(loc && loc >= meta.last) setPill('✓ 已是雲端最新 ' + mmdd(meta.last));
-    else setPill('雲端有新資料 ' + mmdd(meta.last), 'new');
-    return meta;
-  }catch(e){ setPill('連不上雲端', 'warn'); return null; }
+function refreshPill(){
+  const last = localLast();
+  if(!last){ setPill('還沒有資料', 'warn'); return; }
+  if(last >= expectDay()) setPill('✓ 已同步 ' + mmdd(last) + (DATA.tmp && DATA.tmp[last] ? '（暫時）' : ''));
+  else setPill('同步到 ' + mmdd(last) + '，等雲端', 'new');
 }
-
-/* 載入最新：只跟 Firebase 要，絕不碰證交所。 */
+/* 載入最新：只讀雲端檔案，不連證交所。auto＝打開網頁或定時自動執行，沒有新資料就不吵人 */
 let LOADING = false;
 async function loadLatest(auto){
   if(LOADING) return;
-  const btn = document.getElementById('btnLoad');
-  if(!fbReady()){
-    setPill('雲端未啟用', 'warn');
-    if(!auto) setStatus('<span style="color:#ff9d9d">雲端快取沒啟用。</span>按「展開設定」→「資料源」填 Firebase 網址並勾選啟用。', false, true);
-    return;
-  }
-  LOADING = true; btn.disabled = true; setPill('讀取雲端…');
-  const fails = [];
+  LOADING = true;
+  const btn = document.getElementById('btnLoad'), fails = [];
+  btn.disabled = true; if(!auto || !DATA.dates.length) setPill('同步中…');
   try{
-    const meta = await cloudMeta();
-    if(!meta){ setPill('雲端還是空的', 'warn');
-      setStatus('雲端還沒有任何資料。先按一次「更新並篩選」，掃完會自動存上雲端，之後就只要按「載入最新」。', false, true);
-      return; }
-
-    const keys = await cloudDayKeys();
-    const span = Math.max(+document.getElementById('fDays').value || 60, MOMO_NEED);
-    const have = new Set(DATA.dates);
-    const need = keys.slice(-span).filter(d => !have.has(d));
-
-    // 六筆一組並行下載，比一天一天等快得多
-    let got = 0;
-    for(let i = 0; i < need.length; i += 6){
-      const batch = need.slice(i, i+6);
-      setStatus(`從雲端載入 ${mmdd(batch[0])}～${mmdd(batch[batch.length-1])}（${Math.min(i+6,need.length)}/${need.length}）`,
-                true, false, Math.round(i/Math.max(need.length,1)*80));
-      const res = await Promise.all(batch.map(d =>
-        fbGet('kawei/days/' + d).then(v => [d, v]).catch(e => { fails.push(`${d}：${e.message}`); return [d, null]; })));
-      for(const [d, day] of res){
-        if(day && day.ins && day.px){ pushDay(d, day.ins, day.px); got++; }
-      }
-    }
-
-    // 基本面快照很大，只有雲端比本機新才下載
-    let fundNew = false;
-    if(!DATA.fundAt || (meta.fundAt || 0) > (DATA.fundAt || 0) || meta.derived){
-      setStatus('從雲端載入基本面快照…', true, false, 88);
-      try{
-        const snap = await fbGet('kawei/fund');
-        if(snap && snap.data && (snap.at || 0) > (DATA.fundAt || 0)){
-          for(const c in snap.data){
-            const src = snap.data[c], dst = fRec(c);
-            ['name','ind','mkt','rev','is','bs','val','co','foreignPct'].forEach(k => {
-              if(src[k] !== undefined && src[k] !== null) dst[k] = src[k]; });
-          }
-          DATA.fundAt = snap.at || Date.now();
-          fundNew = true;
-        }
-      }catch(e){ fails.push('基本面：' + e.message); }
-      try{
-        const hist = await fbGet('kawei/hist');
-        if(hist){ DATA.hist = DATA.hist || {};
-          for(const p in hist) DATA.hist[p] = Object.assign({}, hist[p], DATA.hist[p] || {}); }
-      }catch(e){}
-    }
-
+    const old = DATA.src !== DATA_SRC && DATA.dates.length > 0;
+    const got = await syncDays(auto, fails), fund = await syncFund(fails);
     DATA.runAt = Date.now();
-    cacheSave(); cacheInfo();
-    score();
-    const cloudLast = keys.length ? keys[keys.length-1] : meta.last;
-    setPill('✓ 已是雲端最新 ' + mmdd(cloudLast));
-    setStatus((got || fundNew)
-      ? `已從雲端載入 <b>${got}</b> 個新交易日${fundNew ? '＋基本面' : ''}，資料到 <b>${mmdd(localLast())}</b>。`
-        + (fails.length ? ` <span style="color:#ff9d9d">${fails.length} 筆讀取失敗。</span>` : '')
-      : `本機已經是雲端最新（${mmdd(cloudLast)}）。雲端也沒有更新的日子時，才需要按「更新並篩選」去證交所抓。`,
-      false, fails.length > 0);
+    if(got || fund){ cacheSave(); score(); renderAlert(); } else renderVintage();
+    cacheInfo(); refreshPill();
+    if(!auto || got || fund || fails.length) setStatus(
+      `資料到 <b>${mmdd(localLast())}</b>${got ? `，這次讀了 ${got} 天` : '，已經是雲端最新'}${fund ? '，基本面也更新了' : ''}。`
+      + (old ? ' 舊快取的單位有混到，已整批換新。' : '') + ' 資料會自動更新，日期不對時請按「更新並篩選」。'
+      + (fails.length ? ` <span style="color:#ff9d9d">${fails.length} 筆沒讀到，下次會再試。</span>` : ''), false, fails.length > 0);
   }catch(e){
     setPill('連不上雲端', 'warn');
-    setStatus(`<span style="color:#ff9d9d">讀雲端失敗：${e.message}</span>`, false, true);
-  }finally{
-    LOADING = false; btn.disabled = false;
-  }
+    setStatus(`<span style="color:#ff9d9d">讀不到雲端資料：${e.message}</span>　先顯示這台電腦上次存的內容，稍後會再試。`, false, true);
+  }finally{ LOADING = false; btn.disabled = false; }
 }
 
 async function pushAllToCloud(){
@@ -1374,23 +1324,7 @@ async function pushAllToCloud(){
   if(!fbReady()){ el.innerHTML = '<span style="color:#ff9d9d">請先填網址並勾選啟用雲端快取</span>'; return; }
   if(!DATA.dates.length){ el.innerHTML = '<span style="color:#ff9d9d">本機還沒有資料可以上傳，先按「更新並篩選」</span>'; return; }
   btn.disabled = true;
-  let ok = 0, bad = 0;
-
-  for(let i=0;i<DATA.dates.length;i++){
-    const d = DATA.dates[i];
-    setStatus(`上傳 ${d} 到雲端（${i+1}/${DATA.dates.length}）`, true, false, Math.round(i/DATA.dates.length*85));
-    const ins = {}, px = {};
-    for(const c in DATA.ins){
-      const s = DATA.ins[c];
-      if(s.f[i] !== null || s.t[i] !== null) ins[c] = {f:s.f[i]||0, t:s.t[i]||0};
-    }
-    for(const c in DATA.px){
-      const s = DATA.px[c];
-      if(s.c[i] !== null) px[c] = {o:(s.o?s.o[i]:null), c:s.c[i], h:s.h[i], l:s.l[i], v:s.v[i]};
-    }
-    if(!Object.keys(ins).length || !Object.keys(px).length) continue;
-    try{ await fbPut('kawei/days/' + d, {ins, px}); ok++; }catch(e){ bad++; }
-  }
+  let bad = 0;
 
   setStatus('上傳基本面快照…', true, false, 90);
   try{ await fbPut('kawei/fund', {at:DATA.fundAt || Date.now(), data:DATA.fund}); }catch(e){ bad++; }
@@ -1398,10 +1332,8 @@ async function pushAllToCloud(){
   try{ await fbPut('kawei/hist', DATA.hist || {}); }catch(e){ bad++; }
 
   btn.disabled = false;
-  el.innerHTML = `已上傳 <b style="color:var(--tx)">${ok}</b> 個交易日、基本面 ${Object.keys(DATA.fund).length} 檔`
-               + (bad ? `，<span style="color:#ff9d9d">${bad} 項失敗</span>` : '。同事現在勾「只讀雲端」就能用了。');
-  await fbWriteMeta(); refreshPill();
-  setStatus(`灌雲端完成：${ok} 個交易日。`, false, bad > 0);
+  el.innerHTML = `已上傳基本面 <b style="color:var(--tx)">${Object.keys(DATA.fund).length}</b> 檔` + (bad ? `，<span style="color:#ff9d9d">${bad} 項失敗</span>` : '。');
+  setStatus('基本面已上傳到 Firebase。', false, bad > 0);
 }
 
 function setStatus(msg, busy, isErr, p){
@@ -1854,212 +1786,51 @@ async function runAllInner(){
   btn.disabled = true;
   fbSave();
   const fails = [];
+  let got = 0, live = 0;
 
-  // --- 只讀雲端：整段跳過證交所 ---
-  if(fbOnlyMode()){
-    const r = await loadFromCloud(fails);
-    DATA.runAt = Date.now();
-    cacheSave(); cacheInfo();
-    PROBE._fails = fails;
-    renderProbe();
-    score();
-    btn.disabled = false;
-    setStatus(
-      DATA.dates.length
-        ? `只讀雲端完成。新讀 <b>${r.days}</b> 天、基本面 <b>${r.fund}</b> 檔，`
-          + `本機共 <b>${DATA.dates.length}</b> 個交易日${r.cloudDays?`（雲端有 ${r.cloudDays} 天）`:''}。`
-          + (fails.length ? ` <span style="color:#ff9d9d">${fails.length} 項失敗。</span>` : '')
-        : `<span style="color:#ff9d9d">雲端沒有讀到任何資料。</span>`
-          + `請確認網址正確、資料庫規則允許讀取，且已經有人灌過資料。`,
-      false, !DATA.dates.length);
-    return;
-  }
+  // ① 雲端每日檔案
+  try{ got = await syncDays(false, fails); }catch(e){ fails.push('雲端每日資料：' + e.message); }
 
-  const want = backDates(+document.getElementById('fDays').value || 25);
-  const have = new Set(DATA.dates);
-  const need = want.filter(d => !have.has(d));
-
-  let fromCloud = 0, fromTwse = 0, otcOK = 0, otcFallback = 0, otcBad = 0, otcSkipped = 0, holidays = 0, noData = 0;
-  let otcGiveUp = false;
-
-  // V49：上櫃連線探測。之前的版本要等「第一天」inst+px 各 3 個候選網址都試完
-  // （最差 6 家×6 秒＝快 1 分鐘）才知道連不上。這裡先只打 1 支網址、只等 1 次逾時，
-  // 沒設自訂代理又連不上，就直接放棄整批上櫃，不用陪它算完第一天。
-  if(document.getElementById('fOTC').checked && need.length){
-    setStatus('探測上櫃連線…', true);
-    try{
-      await getJSON(TPEX_INST_URLS[0](need[0]));
-    }catch(e){
-      otcGiveUp = true;
-      fails.push(`上櫃連線探測：連不上，之後 ${need.length} 天已跳過上櫃（${e.message}）`);
-    }
-  }
-
-  let done = 0;
-  for(const d of need){
-    done++;
-    const p = Math.round(done/Math.max(need.length,1)*60);
-
-    // 先問雲端，抓過的日子不再跟證交所要
-    const ageDays = Math.floor((Date.now() - new Date(
-      d.slice(0,4) + '-' + d.slice(4,6) + '-' + d.slice(6,8) + 'T00:00:00').getTime()) / 86400000);
-    if(fbReady()){
-      setStatus(`雲端找 ${d}（${done}/${need.length}）`, true, false, p);
+  // ② 雲端還沒到的日子，直接問證交所先頂著（只有上市）；雲端一到就自動換成完整版
+  if(!fbOnlyMode()){
+    const today = tpe().toISOString().slice(0,10).replace(/-/g,'');
+    const last = localLast(), d = last ? new Date(last.slice(0,4) + '-' + last.slice(4,6) + '-' + last.slice(6) + 'T00:00:00Z') : null;
+    for(let n = 0; d && n < 7; n++){
+      d.setUTCDate(d.getUTCDate() + 1);
+      const k = d.toISOString().slice(0,10).replace(/-/g,''), w = d.getUTCDay();
+      if(k > today) break;
+      if(w === 0 || w === 6 || (k === today && tpe().getUTCHours() < 15)) continue;
+      setStatus(`雲端還沒有 ${mmdd(k)}，先問證交所…`, true, false, 60);
       try{
-        const day = await fbGet('kawei/days/' + d);
-        if(day && day.ins && day.px){ pushDay(d, day.ins, day.px); fromCloud++; continue; }
-        // 「非交易日」標記只信任 10 天以前的。
-        // 近期的可能是當初抓取失敗（網路抖動、或當天收盤資料還沒公告）被誤標，要重驗
-        if(day === 'holiday' && ageDays > 10) continue;
-      }catch(e){ fails.push(`Firebase 讀 ${d}：${e.message}`); }
-    }
-
-    setStatus(`抓 ${d} 的法人買賣超與行情（${done}/${need.length}）`, true, false, p);
-    let ins = null, px = null, instErr = null;
-    try{ ins = await fetchInst(d); }catch(e){ instErr = e; fails.push(`T86 ${d}：${e.message}`); }
-    if(!ins){
-      /* 只有「連得上、但證交所明確說這天沒有資料」才標非交易日。
-         連不上（instErr）絕不標——先前不分青紅皂白一律標成 holiday，
-         導致一次網路抖動就讓那天永久被跳過，資料從此停在那裡不動。
-         另外當天與前一天也不標，因為收盤資料要下午才公告。 */
-      if(fbReady() && !instErr && ageDays >= 2){
-        try{ await fbPut('kawei/days/' + d, 'holiday'); }catch(e){}
-      }
-      if(instErr) noData++; else holidays++;
-      continue;
-    }
-    try{ px = await fetchPx(d); }catch(e){ fails.push(`MI_INDEX ${d}：${e.message}`); }
-    if(!px) continue;
-
-    // 上市＋上櫃一起抓。V48：完整合併抓不到（逾時、代理被擋、欄位對不上都算）
-    // 就自動退成「只留投信買超前 50 檔」，資料量小很多，成功率也高很多，
-    // 至少卡位表上還看得到上櫃這 50 檔，而不是整天上櫃都空白。
-    // V48b：如果沒設自訂代理、且第一天上櫃就整個抓不到（inst 都拿不到），
-    // 之後每一天注定用一樣的方式失敗——不要再陪它試 7 次，直接放棄剩下的天數，
-    // 這樣「卡住」的觀感就不會累加成好幾分鐘。
-    if(document.getElementById('fOTC').checked){
-      if(otcGiveUp){
-        otcSkipped++;
-      }else{
-        setStatus(`抓 ${d} 的上櫃資料（${done}/${need.length}）`, true, false, p);
-        const r = await mergeOtcDay(d, ins, px);
-        if(r.ok) otcOK++;
-        else if(r.fallback) otcFallback++;
-        else{
-          otcBad++;
-          if(!MY_PROXY && otcOK === 0 && otcFallback === 0){
-            otcGiveUp = true;
-          }
-        }
-        if(r.err) fails.push(`上櫃 ${d}：${r.err}`);
-      }
-    }
-
-    pushDay(d, ins, px);
-    fromTwse++;
-    if(fbReady()){
-      setStatus(`上傳 ${d} 到雲端`, true, false, p);
-      try{ await fbPut('kawei/days/' + d, {ins, px}); }catch(e){ fails.push(`Firebase 寫 ${d}：${e.message}`); }
+        const ins = await fetchInst(k), px = ins ? await fetchPx(k) : null;
+        if(ins && px){ pushDay(k, ins, px); DATA.tmp = DATA.tmp || {}; DATA.tmp[k] = 1; momoClearAll(); live++; }
+      }catch(e){ fails.push(`證交所 ${mmdd(k)}：${e.message}`); }
     }
   }
-  PROBE._src = {fromCloud, fromTwse, otcOK, otcFallback, otcBad, otcSkipped, otcGiveUp, holidays, noData};
 
-  /* 補一個缺口：本機已經有、但雲端還沒有的日子。
-     那些日子不在 need 裡（本機有就不會進抓取迴圈），所以永遠不會被上傳——
-     換裝置時雲端就是空的。這裡對照雲端索引，把差集補上去。 */
-  if(fbReady() && DATA.dates.length){
-    try{
-      const idx = await fbGet('kawei/days?shallow=true') || {};
-      const missing = DATA.dates.filter(d => !(d in idx));
-      for(let i=0;i<missing.length;i++){
-        const d = missing[i];
-        setStatus(`補傳雲端缺的日子 ${d}（${i+1}/${missing.length}）`, true, false,
-                  55 + Math.round(i/missing.length*5));
-        const at = DATA.dates.indexOf(d);
-        const ins = {}, px = {};
-        for(const c in DATA.ins){
-          const s = DATA.ins[c];
-          if(s.f[at] !== null || s.t[at] !== null) ins[c] = {f:s.f[at]||0, t:s.t[at]||0};
-        }
-        for(const c in DATA.px){
-          const s = DATA.px[c];
-          if(s.c[at] !== null) px[c] = {o:(s.o?s.o[at]:null), c:s.c[at], h:s.h[at], l:s.l[at], v:s.v[at]};
-        }
-        if(!Object.keys(ins).length || !Object.keys(px).length) continue;
-        try{ await fbPut('kawei/days/' + d, {ins, px}); }catch(e){ fails.push(`補傳 ${d}：${e.message}`); }
-      }
-      if(missing.length) PROBE._src.backfilled = missing.length;
-    }catch(e){ fails.push(`Firebase 索引：${e.message}`); }
-  }
-
-  let stale = Date.now() - (DATA.fundAt||0) > 6*3600*1000;
-
-  // 基本面也先問雲端。只要雲端的比本機新就收，不再要求 6 小時內——
-  // 對抓不到證交所的人來說，舊快照遠好過沒有。
-  if(stale && fbReady()){
-    setStatus('雲端找基本面快照…', true, false, 62);
-    try{
-      const snap = await fbGet('kawei/fund');
-      if(snap && snap.data && (snap.at || 0) >= (DATA.fundAt || 0)){
-        for(const c in snap.data){
-          const src = snap.data[c], dst = fRec(c);
-          ['name','ind','mkt','rev','is','bs','val','co'].forEach(k => { if(src[k]) dst[k] = src[k]; });
-        }
-        DATA.fundAt = snap.at || Date.now();
-        if(Date.now() - DATA.fundAt < 6*3600*1000) stale = false;
-      }
-    }catch(e){ fails.push(`Firebase 讀基本面：${e.message}`); }
-  }
-
-  // 一律呼叫——fetchFundamentals 內部會逐支端點判斷新鮮度，
-  // 不再因為「其他端點還在快取裡」就整組跳過。
-  {
-    const got = await fetchFundamentals(fails, 60, 35);
-    if(got > 0){
+  // ③ 基本面：雲端每天自動抓。雲端那份不存在或太舊，才用原本的方式自己抓
+  setStatus('讀取基本面…', true, false, 80);
+  try{ await syncFund(fails); }catch(e){ fails.push('基本面：' + e.message); }
+  if(!fbOnlyMode() && !(FMETA && Date.now() - FMETA.at < 72*3600e3)){
+    const n = await fetchFundamentals(fails, 80, 15);
+    if(n > 0){
       DATA.fundAt = Date.now();
-      if(fbReady()){
-        setStatus('上傳基本面快照到雲端', true, false, 96);
-        try{ await fbPut('kawei/fund', {at:DATA.fundAt, data:DATA.fund}); }
-        catch(e){ fails.push(`Firebase 寫基本面：${e.message}`); }
-      }
+      if(fbReady()){ try{ await fbPut('kawei/fund', {at:DATA.fundAt, data:DATA.fund}); }catch(e){ fails.push('Firebase 寫基本面：' + e.message); } }
       await syncHist(fails);
-    }else if(!fundLooksLoaded()){
-      DATA.fundAt = 0;
-      fails.push('基本面一筆都沒抽到值，下次會自動重試');
     }
+    const noInd = Object.values(DATA.fund).filter(f => !f.ind).length;
+    if(noInd > 1200 && Date.now() - (DATA.indAt || 0) > 24*3600*1000) await fetchIndustries(fails);
   }
 
-  setStatus('計算估值與卡位分數…', true, false, 97);
+  setStatus('計算分數…', true, false, 97);
   DATA.runAt = Date.now();
-
-  // 產業別缺太多就用 MI_INDEX 分類代碼補一次（產業歸屬很少變，一天一次就夠）
-  const noInd = Object.values(DATA.fund).filter(f => !f.ind).length;
-  if(noInd > 200 && Date.now() - (DATA.indAt || 0) > 24*3600*1000){
-    await fetchIndustries(fails);
-  }
-
-  cacheSave();
-  cacheInfo();
-  PROBE._fails = fails;
-  renderProbe();
-  score();
+  cacheSave(); cacheInfo();
+  PROBE._fails = fails; renderProbe();
+  score(); renderAlert();
   btn.disabled = false;
-
-  const s = PROBE._src || {};
-  let msg = `完成。資料涵蓋 <b>${DATA.dates.length}</b> 個交易日，法人名單 <b>${ROWS.length}</b> 檔。`;
-  if(s.fromCloud) msg += ` 其中 ${s.fromCloud} 天取自雲端、${s.fromTwse} 天新抓。`;
-  if(s.backfilled) msg += ` <b>補傳 ${s.backfilled} 天到雲端。</b>`;
-  if(s.otcOK || s.otcFallback || s.otcBad){
-    msg += ` 上櫃：${s.otcOK} 天完整`
-         + (s.otcFallback ? `、${s.otcFallback} 天降級成前 50 檔投信買超` : '')
-         + (s.otcBad ? `、${s.otcBad} 天失敗` : '') + '。';
-  }
-  if(s.otcGiveUp){
-    msg += ` <span style="color:#ff9d9d">沒設自訂代理、第一天上櫃就整個連不上，之後 ${s.otcSkipped} 天已跳過上櫃（不會一直卡）。要拿到上櫃資料請照「資料源」分頁的說明設一個自訂代理。</span>`;
-  }
-  if(s.noData) msg += ` <span style="color:#ff9d9d">${s.noData} 天連不上（下次會再試）。</span>`;
-  if(fails.length) msg += ` <span style="color:#ff9d9d">${fails.length} 項失敗，到「資料源」看細節。</span>`;
-  setStatus(msg, false, !DATA.dates.length);
+  setStatus(`完成，資料到 <b>${mmdd(localLast())}</b>，共 ${DATA.dates.length} 個交易日，名單 <b>${ROWS.length}</b> 檔。`
+    + (live ? ` 其中 ${live} 天雲端還沒到，先用證交所的上市資料，雲端到了會自動換成完整版。` : '')
+    + (fails.length ? ` <span style="color:#ff9d9d">${fails.length} 項失敗，到「資料源」看細節。</span>` : ''), false, !DATA.dates.length);
 }
 
 /* V52：runAll 本體完全沒接 try/catch，任何一個沒預料到的例外
@@ -2072,7 +1843,6 @@ async function runAll(){
   const btn = document.getElementById('btnRun');
   try{
     await runAllInner();
-    await fbWriteMeta();
     refreshPill();
   }catch(e){
     console.error(e);
@@ -2090,19 +1860,12 @@ function renderAlert(){
   if(!el) return;
   const notes = [];
 
-  // 沒開雲端快取就提醒，這正是「每次打開都要重跑」的解法
-  if(!fbReady() && DATA.dates.length){
-    notes.push(`<div class="alertbox soft"><b>雲端快取還沒啟用</b>　資料目前只存在這台瀏覽器。
-      換裝置或清快取就得整批重抓，基本面每 6 小時也會重抓一次。
-      到「資料源」分頁填 Firebase 網址並勾選啟用，抓過的日子就永遠不必再抓。</div>`);
-  }
-
   if(fbOnlyMode()){
     if(!fundLooksLoaded() && DATA.dates.length){
       notes.push(`<div class="alertbox soft"><b>雲端上還沒有基本面資料</b>　
         目前是「只讀雲端」模式，這台不會去連證交所。
         請在網路沒被擋的裝置上（手機熱點也可以）跑一次「更新並篩選」，
-        再按「把本機資料全部灌上雲端」，這裡就會有了。</div>`);
+        再按「把基本面上傳到 Firebase」，這裡就會有了。</div>`);
     }
     el.innerHTML = notes.join('');
     return;
@@ -2749,7 +2512,7 @@ function renderGuide(){
   if(st.key === 'pick'){
     next = '<b>第一步：先選模式</b>（表頭那三顆）。不確定就用卡位模式。';
   } else if(st.key === 'nodata'){
-    next = '<b>第二步：先按綠色「載入最新」</b>（直接讀雲端，幾秒）。雲端也沒有的日子才需要按「更新並篩選」。';
+    next = '<b>資料正在自動載入</b>，不用按任何按鈕。沒有動靜時再按「更新並篩選」。';
   } else if(st.key === 'short'){
     next = `<b>按「載入最新」或「更新並篩選」。</b>目前只有 ${n} 個交易日，`
          + `動能欄位至少要 ${MOMO_NEED} 天才算得出來，還缺 ${Math.max(0, 60-n)} 天。`;
@@ -2760,8 +2523,7 @@ function renderGuide(){
     next = '<b>動能趨勢模式。</b>展開「篩選條件」，勾「只看動能四關通過」＋'
          + '「只看投信有買的」＝ 雙擊，再點「綜合分」排序。';
   } else {
-    next = '<b>純基本面模式。</b>不看籌碼。注意月營收與三率仍卡在 CORS，'
-         + '沒設自訂代理就只剩本益比與淨值比有值。';
+    next = '<b>純基本面模式。</b>不看籌碼。營收、財報與本益比由雲端每天自動更新。';
   }
 
   const step = (i, title, where, body) => {
@@ -2910,12 +2672,12 @@ function tourPaint(){
       <span style="align-self:center;font-size:11.5px;color:var(--dim2)">
         點空白處可跳過</span>
     </div>` : `
-    <h4>第二步：按「更新並篩選」</h4>
-    <div class="sub">現在只有那一顆是亮的</div>
+    <h4>第二步：資料會自動更新</h4>
+    <div class="sub">平常不用按。日期看起來不對時，再按亮著的那一顆</div>
     <div class="titem hi"><span class="tnum">·</span><span class="tk">會做什麼</span>
-      <span class="tv">抓法人買賣超與行情，第一次約兩三分鐘</span></div>
+      <span class="tv">讀雲端最新資料；雲端還沒到的，直接問證交所</span></div>
     <div class="titem hi"><span class="tnum">·</span><span class="tk">之後</span>
-      <span class="tv">抓過的日子存在瀏覽器裡，只補新的</span></div>
+      <span class="tv">每個交易日 18:00 後自動更新，網頁開著也會自己換上</span></div>
     <div style="margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.06);
       font-size:11.5px;color:var(--dim2);line-height:1.6">
       表格欄位的標題滑鼠移上去有說明（數字到多少代表什麼）　·　
@@ -3625,6 +3387,7 @@ function score(){
   const inds = new Set();
   const noFin  = document.getElementById('fNoFin').checked;
   const noLoss = document.getElementById('fNoLoss').checked;
+  const otc = document.getElementById('fOTC').checked;
   buildPEBands();
   renderBands();
   snapMargins();
@@ -3638,6 +3401,7 @@ function score(){
 
     const f = DATA.fund[code] || {rev:{},is:{},bs:{},val:{}};
     const name = f.name || code;
+    if(!otc && f.mkt === '上櫃') continue;
     const fin = isFinancial(code, name, f.ind);
     if(noFin && fin) continue;
     const SQ = singleQ(code, f);
@@ -3856,23 +3620,13 @@ function renderVintage(){
   const revP = commonest(Object.values(DATA.fund).map(f => f.rev && f.rev.period));
   const isP  = commonest(Object.values(DATA.fund).map(f => f.is && f.is.period));
   const at   = DATA.runAt ? new Date(DATA.runAt) : null;
-  const atS  = at ? `${at.getMonth()+1}/${at.getDate()} ${String(at.getHours()).padStart(2,'0')}:${String(at.getMinutes()).padStart(2,'0')}` : '—';
+  const atS  = at ? tpeStr(at) : '—';
   const withFund = ROWS.filter(r => r.hasFund).length;
   const qe = quarterEnd();
-  // 最新一筆資料落後幾個交易日（不含週末）
+  // 比「應該要到的那天」晚了幾個平日（台北時間 18:00 後才算當天）
   let lagDays = 0;
-  {
-    const cur = new Date();
-    const got = new Date(last.slice(0,4) + '-' + last.slice(4,6) + '-' + last.slice(6,8) + 'T00:00:00');
-    for(let t = new Date(got.getTime() + 86400000); t <= cur; t.setDate(t.getDate() + 1)){
-      const w = t.getDay();
-      if(w !== 0 && w !== 6) lagDays++;
-    }
-    // 當天收盤資料下午才公告，所以今天不算落後
-    // 三大法人買賣超（T86）約 15:00~17:00 才公布，實務上常到五點才齊。
-    // 五點前不把當天算成「落後」，否則早上跑會誤報。
-    if(lagDays > 0 && cur.getHours() < 17) lagDays--;
-  }
+  { const t = new Date(last.slice(0,4) + '-' + last.slice(4,6) + '-' + last.slice(6) + 'T00:00:00Z'), exp = expectDay();
+    for(;;){ t.setUTCDate(t.getUTCDate() + 1); if(t.toISOString().slice(0,10).replace(/-/g,'') > exp) break; const w = t.getUTCDay(); if(w !== 0 && w !== 6) lagDays++; } }
   const staleFund = !Object.keys(DATA.fund).length ||
                     !Object.values(DATA.fund).some(f => f.is && f.is.eps !== undefined);
 
@@ -3880,22 +3634,22 @@ function renderVintage(){
     <div class="vi ${lagDays >= 2 ? 'stale' : ''}"><div class="k">法人與行情</div>
       <div class="v">${d}</div>
       <div class="s">${lagDays >= 2
-        ? `<b style="color:#ff9d9d">落後 ${lagDays} 個交易日</b>，按「更新並篩選」補抓`
+        ? `<b style="color:#ff9d9d">落後 ${lagDays} 個交易日</b>，請按「更新並篩選」`
         : (lagDays === 1
-            ? `共 ${DATA.dates.length} 個交易日　·　<span style="color:var(--accent)">當天法人資料 17:00 後才齊</span>`
+            ? `共 ${DATA.dates.length} 個交易日　·　<span style="color:var(--accent)">最新一天還沒到，雲端到了會自動換上</span>`
             : `共 ${DATA.dates.length} 個交易日`)}</div></div>
     <div class="vi"><div class="k">月營收</div><div class="v">${roc2ad(revP)}</div>
       <div class="s">每月 10 日前公告</div></div>
     <div class="vi ${staleFund?'warnv':''}"><div class="k">財報</div><div class="v">${isP || '—'}</div>
       <div class="s">${withFund} 檔有基本面資料</div></div>
-    <div class="vi"><div class="k">雲端快取</div>
-      <div class="v">${fbOnlyMode() ? '只讀雲端' : (fbReady() ? '已啟用' : '未啟用')}</div>
-      <div class="s">${fbOnlyMode() ? '完全不連證交所' : (fbReady() ? '抓過的日子不再重抓' : '在「資料源」分頁設定')}</div></div>
+    <div class="vi"><div class="k">自動同步</div>
+      <div class="v">${XIDX ? tpeStr(XIDX.updated) : '—'}</div>
+      <div class="s">行情與法人每個交易日 18:00 後自動更新${FMETA ? '<br>基本面 ' + tpeStr(FMETA.at) : ''}</div></div>
     <div class="vi ${qe.days<=45?'warnv':''}"><div class="k">距季底</div>
       <div class="v">${qe.days} 天</div>
       <div class="s">${qe.date.getMonth()+1}/${qe.date.getDate()} 作帳截止</div></div>
-    <div class="vi"><div class="k">最後更新</div><div class="v">${atS}</div>
-      <div class="s">按「更新並篩選」才會變</div></div>`;
+    <div class="vi"><div class="k">這台最後檢查</div><div class="v">${atS}</div>
+      <div class="s">網頁開著每 10 分鐘自動看一次</div></div>`;
 }
 
 /* ==========================================================================
@@ -4490,7 +4244,7 @@ function whyStock(code){
   // --- 資料層 ---
   if(!DATA.ins[code]){
     R.verdict = 'out';
-    fail('法人資料', `這 ${DATA.dates.length} 個交易日的三大法人日報裡完全沒有 ${code}。可能是上櫃股但當時降級成只留投信買超前 50 檔（沒排進前 50 就不會有資料）、「上市＋上櫃一起抓」沒勾選、或這段期間沒有任何法人進出`);
+    fail('法人資料', `這 ${DATA.dates.length} 個交易日的三大法人日報裡完全沒有 ${code}。可能是代號不對、剛上市，或這段期間沒有任何法人進出`);
     return R;
   }
   pass('法人資料', '有這一檔的法人進出紀錄');
@@ -5895,37 +5649,8 @@ document.getElementById('docOut').innerHTML = `
 <p>「財報日期」是另一回事——那是季報（毛利率、營益率、淨利率、三率三升的來源），一季才更新一次。
 帶 <code>※</code> 表示抓不到出表日期、退回用最後交易日代替。</p>
 
-<h3>要分享給同事：一人灌資料，其他人唯讀</h3>
-<p>如果公司網路擋掉證交所，架構應該是<b>一個人在沒被擋的網路上灌滿雲端，其他人只讀雲端</b>。
-這樣同事那台完全不需要連得上證交所。</p>
-
-<p><b>你（灌資料的那個人）要做的：</b></p>
-<ul>
-<li>切到手機熱點，或任何沒被擋的網路</li>
-<li>「資料源」分頁填 Firebase 網址、勾「啟用雲端快取」、按「測試連線」確認讀寫都通</li>
-<li>按「更新並篩選」跑完整流程</li>
-<li>再按「<b>把本機資料全部灌上雲端</b>」——它會把每個交易日、基本面快照、三率歷史一次全部推上去</li>
-<li>之後每天在通的網路上跑一次就好，新的那天會自動同步</li>
-</ul>
-
-<p><b>同事要做的：</b></p>
-<ul>
-<li>填同一個 Firebase 網址</li>
-<li>勾「啟用雲端快取」<b>和「只讀雲端（完全不連證交所）」</b></li>
-<li>按「更新並篩選」——這時它只會跟 Firebase 要資料，一次都不會碰證交所</li>
-</ul>
-
-<div class="warn">
-<b>兩個要先確認的事。</b><br>
-一、<b>Firebase 本身會不會也被公司網路擋？</b>如果 <code>*.firebaseio.com</code> 也在黑名單裡，這條路一樣不通。
-請同事先按「測試連線」，通了才有意義。<br>
-二、<b>資料庫規則要允許讀取。</b>同事只需要讀，所以比較安全的設法是讀開放、寫限制：
-<code>{"rules":{".read":true,".write":false}}</code>，等你要灌資料時再暫時把 <code>.write</code> 打開。
-規則全開（讀寫都 true）方便但任何人拿到網址都能改你的資料，自己斟酌。
-</div>
-
-<p>唯讀模式下，基本面快照<b>不管多舊都會收下</b>——對連不到證交所的人來說，昨天的資料遠好過沒有資料。
-頁面上方的「最後更新」與「月營收 / 財報」期別會告訴同事手上這份資料是什麼時候的。</p>
+<h3>分享給同事</h3>
+<p>把網址傳給他就好，打開會自己讀雲端資料，不用設定、也不用灌資料。</p>
 
 <h3>訊號：什麼時候上車、什麼時候下車</h3>
 <div class="warn">
@@ -6192,20 +5917,17 @@ document.getElementById('docOut').innerHTML = `
 <li><b>法人與行情</b>：日頻，顯示最新交易日，收盤後才會有當天的。</li>
 <li><b>月營收</b>：月頻，每月 10 日前公告上個月的。</li>
 <li><b>財報</b>：季頻，顯示年度與季別。</li>
-<li><b>最後更新</b>：你上次按「更新並篩選」的時間。沒按就不會變，所以不必反覆重抓。</li>
+<li><b>自動同步</b>：雲端上次存好資料的時間。</li>
 </ul>
 <p>匯出的 CSV 檔名也會帶上資料日期，例如 <code>法人卡位_資料日20260818.csv</code>。</p>
 
-<h3>Firebase 雲端快取</h3>
-<p>在「資料源」分頁填 Realtime Database 網址並勾選啟用。之後每個交易日會存成一筆
-<code>/kawei/days/{日期}</code>，基本面快照存 <code>/kawei/fund</code>。</p>
+<h3>每天自動更新（V76）</h3>
 <ul>
-<li>要抓某一天時<b>先問雲端</b>，雲端有就直接拿，沒有才去跟證交所要，拿到後順手上傳。</li>
-<li>所以同一天全世界只會抓一次。換電腦、換瀏覽器、清了本機快取，都不必重抓。</li>
-<li>非交易日會標記成 <code>holiday</code>，下次直接跳過，不會每次都白試一遍。</li>
-<li>資料庫規則要允許讀寫。填完按「測試連線」，會實際寫一筆再讀回來比對，並告訴你雲端已經存了幾天。</li>
+<li><b>行情與法人</b>：GitHub 排程在每個交易日 18:00 後抓好上市、上櫃的開高低收、成交量、外資與投信買賣超，存成檔案。這頁打開就讀，跟盤後篩選台、ETF 台是同一份。</li>
+<li><b>營收、財報、本益比</b>：另一支排程每天抓一次，不需要代理。</li>
+<li>網頁開著時每 10 分鐘看一次，有新資料會自己換上。GitHub 的排程常晚幾個小時，急著看可以按「更新並篩選」，會先問證交所拿當天的上市資料。</li>
+<li>V75 以前讀的 Firebase <code>/kawei/days</code>，12/09 起混進單位不同的資料，V76 起不再讀寫它。</li>
 </ul>
-<p>這也順帶解決公用 CORS 代理不穩的問題——代理只在「雲端沒有這天」時才會用到。</p>
 
 <h3>幾個欄位的定義</h3>
 <ul>
@@ -6226,11 +5948,9 @@ document.getElementById('docOut').innerHTML = `
 
 <h3>目前的限制</h3>
 <ul>
-<li>T86 與 MI_INDEX 只有<b>上市</b>。上櫃另外接 TPEx 端點，V48 起「上市＋上櫃一起抓」預設打開；完整合併抓不到時會自動退成只留<b>投信買超前 50 檔</b>，不會整天上櫃都空白，但沒排進前 50 的上櫃股當天仍然沒有法人分數。</li>
 <li>損益表只涵蓋「一般業」，金控／保險／證券／異業各有各的端點（反正預設排除金融股）。</li>
 <li>MA60 需要 60 個交易日，預設只抓 25 天，所以「季線之下」這個標籤在天數不足時不會出現。要用就把回溯天數調到 65。</li>
 <li>沒有券商分點資料，做不到「主力集中度」，那不是公開資料。</li>
-<li>公用 CORS 代理時好時壞。某幾天一直抓不到就多按幾次「更新並篩選」，它只補缺的日子。</li>
 <li>營收是月頻、財報是季頻，公告都有落後；法人與價格是日頻。<b>同一列數字的時點並不一致</b>，這是台股基本面選股的固有落差。</li>
 </ul>
 `;
@@ -6354,7 +6074,7 @@ document.getElementById('whyCode').addEventListener('keydown', e => {
   document.getElementById(id).addEventListener('change', () => { fbSave(); fbLoad();
 myProxyLoad(); renderVintage(); renderAlert(); }));
 document.getElementById('btnFbPush').onclick = pushAllToCloud;
-['fNoFin','fNoLoss'].forEach(id => document.getElementById(id).addEventListener('change', score));
+['fNoFin','fNoLoss','fOTC'].forEach(id => document.getElementById(id).addEventListener('change', score));
 document.getElementById('fWin').addEventListener('change', () => {
   const v = +document.getElementById('fWin').value;
   TW_WIN = v > 0 ? v : 9999;                 // 0 代表全部快取期間
@@ -6366,43 +6086,14 @@ document.getElementById('btnRun').onclick = runAll;
 document.getElementById('btnFund').onclick = runFundOnly;
 document.getElementById('btnProbe').onclick = probeAll;
 document.getElementById('btnCsv').onclick = exportCsv;
-/* 清掉雲端被誤標成 holiday 的日子。
-   舊版只要抓取失敗一次就會把那天標成非交易日、之後永久跳過，
-   資料因此會停在某一天不再前進。這顆按鈕把近期的誤標清掉重抓。 */
-document.getElementById('btnFixHoliday').onclick = async () => {
-  const el = document.getElementById('fbState');
-  if(!fbReady()){ el.innerHTML = '<span style="color:#ff9d9d">請先啟用雲端快取</span>'; return; }
-  el.textContent = '檢查中…';
-  try{
-    const idx = await fbGet('kawei/days') || {};
-    const bad = [];
-    for(const d in idx){
-      if(idx[d] !== 'holiday') continue;
-      const t = new Date(d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)+'T00:00:00');
-      const w = t.getDay();
-      // 週末本來就不是交易日，那是正確的標記；只清平日的誤標
-      if(w === 0 || w === 6) continue;
-      bad.push(d);
-    }
-    if(!bad.length){ el.innerHTML = '沒有發現平日被誤標成非交易日的紀錄。'; return; }
-    for(const d of bad){
-      await fetch(`${FB.url}/kawei/days/${d}.json`, {method:'DELETE'});
-    }
-    el.innerHTML = `已清掉 <b style="color:var(--tx)">${bad.length}</b> 個平日的誤標（${bad.slice(0,6).join('、')}${bad.length>6?'…':''}）。`
-      + '現在按「更新並篩選」會重新抓那幾天。';
-  }catch(e){
-    el.innerHTML = `<span style="color:#ff9d9d">失敗：${e.message}</span>`;
-  }
-};
-
 document.getElementById('btnClear').onclick = () => {
-  if(!confirm('清空本機快取？下次執行會重新抓一次。')) return;
+  if(!confirm('清空這台電腦的快取，並重新從雲端讀一次？')) return;
   clearTimeout(_cacheT);
   kwIdb('readwrite', st => st.delete(CACHE_KEY)).catch(()=>{});
   try{ localStorage.removeItem(CACHE_KEY); }catch(e){}
   CACHE_SZ = 0;
-  DATA = {dates:[], px:{}, ins:{}, fund:{}, fundAt:0};
-  ROWS = []; render(); cacheInfo();
+  DATA = {dates:[], px:{}, ins:{}, fund:{}, hist:{}, fundAt:0, epAt:{}};
+  ROWS = []; render(); cacheInfo(); loadLatest(false);
 };
 
 document.getElementById('btnCols').onclick = () =>
@@ -6428,13 +6119,14 @@ initHScroll();
 cacheInfo();
 renderProbe();
 renderVintage();
-if(DATA.dates.length) score();
+if(DATA.dates.length && DATA.src === DATA_SRC) score();   // 舊格式的快取單位有混到，不拿來算
 document.getElementById('btnLoad').onclick = () => loadLatest(false);
-/* 打開網頁就自動對雲端：雲端比本機新就直接載入，不用按任何按鈕、也不重掃。 */
-setTimeout(async () => {
-  const meta = await refreshPill();
-  if(meta && meta.last > localLast()) loadLatest(true);
-}, 300);
+/* 打開就自動同步；網頁開著每 10 分鐘、以及切回這個分頁時再看一次 */
+if(DATA.src === DATA_SRC) refreshPill();
+loadLatest(true);
+let lastLook = Date.now();
+const look = () => { if(!document.hidden && Date.now() - lastLook > 9*60e3){ lastLook = Date.now(); loadLatest(true); } };
+setInterval(look, 60e3); document.addEventListener('visibilitychange', look);
 })();
 </script>
 </body>
