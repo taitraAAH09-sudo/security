@@ -149,6 +149,11 @@ def twse_inst(d8):
     return out
 
 
+def real(m):
+    """法人資料是不是真的有數字（全部是 0 代表沒抓對，不能當成有資料）"""
+    return bool(m) and any(v[0] or v[1] for v in m.values())
+
+
 # ---------- 上櫃法人 ----------
 def tpex_inst(date):
     y, m, dd = date.split('-')
@@ -161,12 +166,22 @@ def tpex_inst(date):
             iC = next(k for k, x in enumerate(F) if re.search('代號|代碼', x))
             iF = next((k for k, x in enumerate(F) if re.search('外資', x) and re.search('買賣超', x) and '自營商' not in bare(x)), -1)
             iI = next((k for k, x in enumerate(F) if re.search('投信', x) and re.search('買賣超', x)), -1)
+            # 12/23 修：新版網站的標題分兩層，欄位只剩「買進股數、賣出股數、買賣超股數」重複好幾組，
+            # 用名稱找不到外資與投信，以前就一律填 0（160 天全是 0）。改用固定位置：
+            # 2-4 外資、5-7 外資自營、8-10 外資合計、11-13 投信。位置對不對用「買－賣＝買賣超」驗算。
+            if iF < 0 or iI < 0:
+                chk = [r for r in rows if len(r) > 13 and STOCK.match(str(r[iC]).strip())]
+                good = sum(1 for r in chk if all((num(r[a]) or 0) - (num(r[a + 1]) or 0) == (num(r[a + 2]) or 0) for a in (2, 8, 11)))
+                if not chk or good < len(chk) * 0.95:
+                    raise ValueError(f'欄位位置對不上（{good}/{len(chk)}）：{F[:16]}')
+                iF, iI = 4, 13
             for r in rows:
                 code = str(r[iC]).strip()
                 if STOCK.match(code):
-                    out[code] = [int(num(r[iF]) or 0) if iF >= 0 else 0, int(num(r[iI]) or 0) if iI >= 0 else 0]
-            if out:
+                    out[code] = [int(num(r[iF]) or 0), int(num(r[iI]) or 0)]
+            if real(out):
                 return out
+            out = {}
     except Exception as e:  # noqa
         print(f'  {date} 櫃買法人（新版）失敗：{e}', flush=True)
     # 舊版網站：欄位固定 [代號,名稱, 外資(不含自營)買,賣,買賣超, 外資自營 買,賣,超, 外資合計 買,賣,超, 投信 買,賣,超, …]
@@ -176,7 +191,7 @@ def tpex_inst(date):
         code = str(r[0]).strip()
         if STOCK.match(code) and len(r) > 13:
             out[code] = [int(num(r[4]) or 0), int(num(r[13]) or 0)]
-    return out or None
+    return out if real(out) else None
 
 
 def main():
@@ -203,9 +218,18 @@ def main():
 
     have = {f[:-5] for f in os.listdir(ROOT) if re.match(r'\d{4}-\d{2}-\d{2}\.json$', f)}
     recent = set(days[-5:])
+    zero_j = set()
+    for d in have:
+        try:
+            if not real(json.load(open(os.path.join(ROOT, d + '.json'), encoding='utf-8')).get('J')):
+                zero_j.add(d)
+        except Exception:
+            pass
     todo = []
     for d in reversed(days):   # 先補最近的
         if d not in have:
+            todo.append(d)
+        elif d in zero_j:      # 上櫃法人全是 0 的舊檔，補一次
             todo.append(d)
         elif d in recent:      # 最近幾天：缺上櫃或法人的再補一次
             try:
@@ -216,7 +240,7 @@ def main():
                 todo.append(d)
     print(f'交易日 {len(days)} 天，這次要抓 {len(todo)} 天', flush=True)
 
-    t0, n_ok = time.time(), 0
+    t0, n_ok, fixed = time.time(), 0, set()
     for k, d in enumerate(todo):
         if time.time() - t0 > RUN_LIMIT:
             print('⏱ 已跑 40 分鐘，先存起來，剩下的下次接著補', flush=True)
@@ -233,9 +257,16 @@ def main():
                 old = {}
         d8 = d.replace('-', '')
         rec = dict(old)
+        if not real(rec.get('J')):
+            rec.pop('J', None)
+        only_j = bool(old.get('T') and old.get('O') and old.get('I')) and 'J' not in rec   # 只缺上櫃法人就不用重抓其他的
+        if only_j and DOWN['J'] >= 3:
+            continue
         try:
-            T, X, nm = twse_quotes(d8)
-            if T:
+            T, X, nm = (None, None, {}) if only_j else twse_quotes(d8)
+            if only_j:
+                pass
+            elif T:
                 rec['T'], rec['X'] = T, X
                 names.update(nm)
                 DOWN['T'] = 0
@@ -274,6 +305,8 @@ def main():
                 J = tpex_inst(d)
                 if J:
                     rec['J'] = J
+                    if d in zero_j or d not in have:
+                        fixed.add(d)
                     DOWN['J'] = 0
                 else:
                     DOWN['J'] += 1
@@ -293,8 +326,9 @@ def main():
     for f in os.listdir(ROOT):
         if re.match(r'\d{4}-\d{2}-\d{2}\.json$', f) and f[:-5] not in keep:
             os.remove(os.path.join(ROOT, f))
+    jok = sum(1 for d in days if d in have and d not in zero_j) + len(fixed)
     avail = sorted(f[:-5] for f in os.listdir(ROOT) if re.match(r'\d{4}-\d{2}-\d{2}\.json$', f))
-    json.dump({'updated': datetime.now(TPE).isoformat(timespec='minutes'), 'days': avail, 'names': names},
+    json.dump({'updated': datetime.now(TPE).isoformat(timespec='minutes'), 'days': avail, 'names': names, 'jok': jok},
               open(ip, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     print(f'完成：這次存了 {n_ok} 天，雲端共有 {len(avail)} 個交易日', flush=True)
 
