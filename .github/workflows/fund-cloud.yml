@@ -1,0 +1,52 @@
+name: 法人卡位選股台 基本面自動更新
+
+on:
+  schedule:
+    # 每小時 :48 排一次，但程式會先看資料新舊：有新的交易日、或超過 20 小時才真的抓，
+    # 其他時候十幾秒就結束。GitHub 的排程常遲到或漏掉，這樣任何一班補上都算數。
+    - cron: '48 * * * *'
+  workflow_dispatch:          # Actions 頁手動按 Run workflow，馬上抓
+  push:                       # 上傳或修改抓資料程式時，自動先跑一次
+    branches: [main]
+    paths:
+      - update_fund_cloud.py
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fund-cloud
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 抓營收、財報、本益比
+        env:
+          EVENT: ${{ github.event_name }}
+          BSTOCK_FB_SECRET: ${{ secrets.BSTOCK_FB_SECRET }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -u update_fund_cloud.py
+      - name: 有變動才存回 repo
+        run: |
+          git config user.name  "fund-bot"
+          git config user.email "fund-bot@users.noreply.github.com"
+          TMP=$(mktemp -d)
+          cp -a funddata "$TMP/"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            mkdir -p funddata && cp -a "$TMP/funddata/." funddata/
+            git add funddata
+            if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+            git commit -qm "基本面資料 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+            if git push origin main; then echo "第 $i 次推送成功"; exit 0; fi
+            sleep $((5 * i))
+          done
+          echo "::error::推了 5 次都失敗"; exit 1
